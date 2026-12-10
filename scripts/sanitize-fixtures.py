@@ -30,13 +30,24 @@ def mask(k, v):
        or 'epoch' in k or 'msec' in k or 'sec' in k or k.startswith('Event-Calling') \
        or k in ('Core-UUID', 'Unique-ID', 'Uptime-msec') or re.fullmatch(r'[0-9a-f\-]{36}', v):
         return v
+    for a, b in LITERALS.items():
+        v = v.replace(a, b)
+    v = UIP.sub(lambda m: mask_ip('.'.join(m.groups())).replace('.', '_'), v)
     v = IP.sub(lambda m: mask_ip(m.group(1)), v)
     v = NUM.sub(lambda m: ph('num', m.group(1) or m.group(2), lambda n: f'5550{n:06d}'), v)
     for host in HOSTS:
         v = v.replace(host, 'pbx-dev')
     return v
 
-HOSTS = sys.argv[3:] if len(sys.argv) > 3 else []
+HOSTS = []
+LITERALS = {}
+for a in (sys.argv[3:] if len(sys.argv) > 3 else []):
+    if '=' in a:
+        k, v = a.split('=', 1)
+        LITERALS[k] = v
+    else:
+        HOSTS.append(a)
+UIP = re.compile(r'(\d{1,3})_(\d{1,3})_(\d{1,3})_(\d{1,3})')
 out = open(sys.argv[2], 'w')
 for line in open(sys.argv[1]):
     d = json.loads(line)

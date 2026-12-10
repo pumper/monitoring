@@ -1,0 +1,65 @@
+{
+  "socket": [
+    {
+      "name": "pbx",
+      "active": true,
+      "socket_type": "afpacket",
+      "sequential_processing": false,
+      "device": "${HEPLIFY_DEVICE}",
+      "promisc": false,
+      "tcp_reasm": true,
+      "sip_reasm": false,
+      "ipfragments": true,
+      "snap_len": 8192,
+      "capture_mode": ["SIP", "RTCP"],
+      "fanout_id": 0,
+      "fanout_workers": 0,
+      "buffer_size_mb": 32,
+      "cpu_limit": 1,
+      "bpf_filter": "${HEPLIFY_BPF}"
+    }
+  ],
+  "transport": [
+    {
+      "name": "homer",
+      "active": true,
+      "failover_only": false,
+      "protocol": "HEPv3",
+      "host": "${MONITORING_HEP_HOST}",
+      "transport": "tls",
+      "port": ${HOMER_HEP_TLS_PORT},
+      "payload_zip": false,
+      "skip_verify": false,
+      "ca_file": "/etc/heplify/ca.pem",
+      "server_name": "${MONITORING_HEP_HOST}",
+      "keepalive": 30,
+      "max_retries": 0
+    },
+    {
+      "name": "sip-kpi",
+      "active": true,
+      "failover_only": false,
+      "protocol": "HEPv3",
+      "host": "${MONITORING_HEP_HOST}",
+      "transport": "tls",
+      "port": ${SIPKPI_HEP_TLS_PORT},
+      "payload_zip": false,
+      "skip_verify": false,
+      "ca_file": "/etc/heplify/ca.pem",
+      "server_name": "${MONITORING_HEP_HOST}",
+      "keepalive": 30,
+      "max_retries": 0
+    }
+  ],
+  "log_settings": { "active": true, "level": "warn", "stdout": true, "json": true, "log_payload": false },
+  "protocol": [],
+  "sip_settings": {
+    "discard_methods": ${HEPLIFY_CAPTURE_DISCARD_METHODS_JSON},
+    "deduplicate": false
+  },
+  "hep_settings": { "replace_token": false, "deduplicate": false, "collect_only_sip": false },
+  "rtcp_settings": { "active": true },
+  "system_settings": { "node_name": "${NODE_ID}", "node_id": ${HEP_CAPTURE_ID} },
+  "prometheus_settings": { "active": true, "host": "127.0.0.1", "port": 9096, "auth": false },
+  "collector_settings": { "active": false }
+}

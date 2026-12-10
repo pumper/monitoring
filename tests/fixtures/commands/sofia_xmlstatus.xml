@@ -14,7 +14,7 @@
 </gateway>
 
 <profile>
-<name>gw_10_20_14_146_5080</name>
+<name>gw_198_51_100_30_5080</name>
 <type>profile</type>
 <data>sip:mod_sofia@198.51.100.30:5080</data>
 <state>RUNNING (0)</state>
@@ -29,7 +29,7 @@
 <alias>
 <name>pbx.local</name>
 <type>alias</type>
-<data>gw_10_20_14_146_5080</data>
+<data>gw_198_51_100_30_5080</data>
 <state>ALIASED</state>
 </alias>
 <profile>

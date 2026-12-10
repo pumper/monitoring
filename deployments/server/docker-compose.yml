@@ -1,0 +1,361 @@
+# Monitoring server stack. All images pinned. Only the reverse proxy (443) and
+# the HEP TLS ports (9061 HOMER, 9063 sip-kpi) are published; restrict the HEP
+# ports to the PBX addresses with the host firewall (docs/firewall.md).
+# Secrets are files under ./secrets (mode 0600), never inline.
+name: monitoring
+
+x-restart: &restart
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: {max-size: "50m", max-file: "5"}
+
+networks:
+  edge: {}          # reverse proxy <-> UIs and ingestion
+  backend:          # app services <-> nats, monitoring postgres
+    internal: true
+  homer:            # heplify-server, homer-app, homer-db
+    internal: true
+  metrics:          # prometheus scrapes
+    internal: true
+
+volumes:
+  nats_data: {}
+  pg_data: {}
+  homer_db_data: {}
+  prometheus_data: {}
+  alertmanager_data: {}
+  grafana_data: {}
+  caddy_data: {}
+  caddy_config: {}
+
+secrets:
+  postgres_password: {file: ./secrets/postgres_password}
+  monitoring_dsn: {file: ./secrets/monitoring_dsn}
+  grafana_ro_password: {file: ./secrets/grafana_ro_password}
+  api_dsn: {file: ./secrets/api_dsn}
+  mon_api_password: {file: ./secrets/mon_api_password}
+  homer_db_password: {file: ./secrets/homer_db_password}
+  homer_dsn: {file: ./secrets/homer_dsn}
+  homer_admin_password: {file: ./secrets/homer_admin_password}
+  grafana_admin_password: {file: ./secrets/grafana_admin_password}
+  ingest_tokens: {file: ./secrets/ingest_tokens.yaml}
+  api_tokens: {file: ./secrets/api_tokens.yaml}
+  alert_smtp_password: {file: ./secrets/alert_smtp_password}
+  alert_webhook_url: {file: ./secrets/alert_webhook_url}
+  hep_tls_cert: {file: ./secrets/hep_tls.crt}
+  hep_tls_key: {file: ./secrets/hep_tls.key}
+
+services:
+  # ---------------- edge ----------------
+  caddy:
+    <<: *restart
+    image: caddy:2.10.2-alpine
+    ports: ["443:443", "80:80"]
+    environment:
+      MONITORING_DOMAIN: ${MONITORING_DOMAIN:?set MONITORING_DOMAIN}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [edge]
+    depends_on: [ingestion, grafana, homer-app]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    mem_limit: 256m
+
+  # ---------------- L1 pipeline ----------------
+  nats:
+    <<: *restart
+    image: nats:2.11.8-alpine
+    command: ["-js", "-sd", "/data", "-m", "8222", "--max_payload", "8MB"]
+    volumes: [nats_data:/data]
+    networks: [backend, metrics]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8222/healthz?js-enabled-only=true"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    mem_limit: 2g
+
+  postgres:
+    <<: *restart
+    image: postgres:17.6-alpine
+    environment:
+      POSTGRES_DB: monitoring
+      POSTGRES_USER: monitoring
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password, grafana_ro_password, mon_api_password]
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+    command: ["postgres", "-c", "shared_buffers=1GB", "-c", "max_wal_size=4GB", "-c", "checkpoint_timeout=15min",
+              "-c", "synchronous_commit=off", "-c", "work_mem=32MB", "-c", "max_connections=100"]
+    networks: [backend, metrics]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U monitoring -d monitoring"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    shm_size: 512m
+    mem_limit: 4g
+
+  ingestion:
+    <<: *restart
+    image: monitoring/server:${MONITORING_VERSION:-dev}
+    build: {context: ../.., dockerfile: deployments/server/Dockerfile}
+    command: ["ingestion"]
+    environment:
+      NATS_URL: nats://nats:4222
+      LISTEN_ADDR: ":8080"
+      METRICS_ADDR: ":9101"
+      INGEST_TOKENS_FILE: /run/secrets/ingest_tokens
+      API_DATABASE_URL_FILE: /run/secrets/api_dsn
+      API_TOKENS_FILE: /run/secrets/api_tokens
+      HOMER_PUBLIC_URL: https://${MONITORING_DOMAIN}/homer
+      HOMER_RETENTION: ${HOMER_RETENTION_HOURS:-72}h
+      PRIVACY_MODE: ${PRIVACY_MODE:-masked}
+    secrets: [ingest_tokens, api_dsn, api_tokens]
+    networks: [edge, backend, metrics]
+    depends_on:
+      nats: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9101/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    mem_limit: 1g
+
+  processor:
+    <<: *restart
+    image: monitoring/server:${MONITORING_VERSION:-dev}
+    command: ["processor"]
+    environment:
+      NATS_URL: nats://nats:4222
+      DATABASE_URL_FILE: /run/secrets/monitoring_dsn
+      KPI_CONFIG: /etc/monitoring/kpi.yaml
+      METRICS_ADDR: ":9102"
+      RETENTION_RAW_EVENTS: 72h
+      RETENTION_LEGS: 2160h
+    secrets: [monitoring_dsn]
+    volumes: [../../config/kpi.yaml:/etc/monitoring/kpi.yaml:ro]
+    networks: [backend, metrics]
+    depends_on:
+      nats: {condition: service_healthy}
+      postgres: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9102/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    mem_limit: 2g
+
+  # ---------------- L2 SIP layer ----------------
+  homer-db:
+    <<: *restart
+    image: postgres:17.6-alpine
+    environment:
+      POSTGRES_USER: homer
+      POSTGRES_PASSWORD_FILE: /run/secrets/homer_db_password
+      POSTGRES_DB: homer_config
+    secrets: [homer_db_password]
+    volumes:
+      - homer_db_data:/var/lib/postgresql/data
+      - ./homer/init-homer-db.sql:/docker-entrypoint-initdb.d/10-homer.sql:ro
+    command: ["postgres", "-c", "shared_buffers=1GB", "-c", "max_wal_size=4GB", "-c", "synchronous_commit=off"]
+    networks: [homer, metrics]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U homer -d homer_config"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    shm_size: 512m
+    mem_limit: 4g
+
+  heplify-server:
+    <<: *restart
+    image: ghcr.io/sipcapture/heplify-server:1.60.11
+    entrypoint: ["/bin/sh", "/etc/heplify-server/entrypoint.sh"]
+    environment:
+      HEPLIFYSERVER_HEPADDR: ""
+      HEPLIFYSERVER_HEPTCPADDR: ""
+      HEPLIFYSERVER_HEPTLSADDR: 0.0.0.0:9061
+      HEPLIFYSERVER_TLSCERTFILE: /run/secrets/hep_tls_cert
+      HEPLIFYSERVER_TLSKEYFILE: /run/secrets/hep_tls_key
+      HEPLIFYSERVER_TLSMINVERSION: "1.2"
+      HEPLIFYSERVER_DBSHEMA: homer7
+      HEPLIFYSERVER_DBDRIVER: postgres
+      HEPLIFYSERVER_DBADDR: homer-db:5432
+      HEPLIFYSERVER_DBUSER: homer
+      HEPLIFYSERVER_DBDATATABLE: homer_data
+      HEPLIFYSERVER_DBCONFTABLE: homer_config
+      HEPLIFYSERVER_DBROTATE: "true"
+      HEPLIFYSERVER_DBPARTSIP: 1h
+      # Safety net only: exact hour retention is enforced by homer-pruner.
+      HEPLIFYSERVER_DBDROPDAYS: "4"
+      HEPLIFYSERVER_DISCARDMETHOD: ${HOMER_DISCARD_METHODS:-OPTIONS,REGISTER,SUBSCRIBE,NOTIFY}
+      HEPLIFYSERVER_PROMADDR: 0.0.0.0:9096
+      HEPLIFYSERVER_DEDUP: "false"
+      HEPLIFYSERVER_LOGLVL: warning
+      HEPLIFYSERVER_LOGSTD: "true"
+      # Optional selective NOTIFY filter (keep REFER progress): OFF by default.
+      HEPLIFYSERVER_SCRIPTENABLE: ${HOMER_LUA_NOTIFY_FILTER:-false}
+      HEPLIFYSERVER_SCRIPTENGINE: lua
+      HEPLIFYSERVER_SCRIPTFOLDER: /etc/heplify-server/lua
+    secrets: [homer_db_password, hep_tls_cert, hep_tls_key]
+    volumes:
+      - ./homer/heplify-server-entrypoint.sh:/etc/heplify-server/entrypoint.sh:ro
+      - ./homer/lua:/etc/heplify-server/lua:ro
+    ports: ["9061:9061/tcp"]
+    networks: [homer, metrics]
+    depends_on:
+      homer-db: {condition: service_healthy}
+    mem_limit: 2g
+
+  homer-app:
+    <<: *restart
+    image: ghcr.io/sipcapture/homer-app:1.5.28
+    environment:
+      DB_HOST: homer-db
+      DB_USER: homer
+      DB_PASS_FILE: /run/secrets/homer_db_password
+      DB_HOMER_CONFIG: homer_config
+      DB_HOMER_DATA: homer_data
+      DB_KEEPALIVE: "true"
+      HOMER_LOGLEVEL: info
+      HTTP_PATH: /homer
+      PROM_HOST: prometheus
+      PROM_PORT: "9090"
+    entrypoint: ["/bin/bash", "-c", "export DB_PASS=\"$$(cat /run/secrets/homer_db_password)\" HOMER_FORCE_PASSWORD=\"$$(cat /run/secrets/homer_admin_password)\" PROVISIONED_USERS_PASS=\"$$(cat /run/secrets/homer_admin_password)\"; exec /docker-entrypoint.sh /homer-app -webapp-config-path=/usr/local/homer/etc"]
+    secrets: [homer_db_password, homer_admin_password]
+    networks: [edge, homer, metrics]
+    depends_on:
+      homer-db: {condition: service_healthy}
+    mem_limit: 1g
+
+  homer-pruner:
+    <<: *restart
+    image: monitoring/server:${MONITORING_VERSION:-dev}
+    command: ["homer-pruner"]
+    environment:
+      HOMER_DATABASE_URL_FILE: /run/secrets/homer_dsn
+      HOMER_RETENTION: ${HOMER_RETENTION_HOURS:-72}h
+      METRICS_ADDR: ":9104"
+    secrets: [homer_dsn]
+    networks: [homer, metrics]
+    depends_on:
+      homer-db: {condition: service_healthy}
+    mem_limit: 128m
+
+  sip-kpi:
+    <<: *restart
+    image: monitoring/server:${MONITORING_VERSION:-dev}
+    command: ["sip-kpi"]
+    environment:
+      SIPKPI_CONFIG: /etc/monitoring/sip-kpi.yaml
+      HEP_TCP_ADDR: ""
+      HEP_TLS_ADDR: 0.0.0.0:9063
+      TLS_CERT_FILE: /run/secrets/hep_tls_cert
+      TLS_KEY_FILE: /run/secrets/hep_tls_key
+      DATABASE_URL_FILE: /run/secrets/monitoring_dsn
+      HOMER_DISCARD_METHODS: ${HOMER_DISCARD_METHODS:-OPTIONS,REGISTER,SUBSCRIBE,NOTIFY}
+      METRICS_ADDR: ":9103"
+    secrets: [monitoring_dsn, hep_tls_cert, hep_tls_key]
+    volumes: [./sip-kpi.yaml:/etc/monitoring/sip-kpi.yaml:ro]
+    ports: ["9063:9063/tcp"]
+    networks: [backend, metrics]
+    depends_on:
+      postgres: {condition: service_healthy}
+    mem_limit: 1g
+
+  # ---------------- observability ----------------
+  prometheus:
+    <<: *restart
+    image: prom/prometheus:v3.5.0
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus",
+              "--storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-90d}", "--web.enable-lifecycle=false",
+              "--web.external-url=https://${MONITORING_DOMAIN}/prometheus/", "--web.route-prefix=/"]
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+      - prometheus_data:/prometheus
+    networks: [metrics]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    mem_limit: 4g
+
+  alertmanager:
+    <<: *restart
+    image: prom/alertmanager:v0.28.1
+    entrypoint: ["/bin/sh", "/etc/alertmanager/entrypoint.sh"]
+    environment:
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-noc@example.com}
+      ALERT_EMAIL_FROM: ${ALERT_EMAIL_FROM:-monitoring@example.com}
+      ALERT_SMTP_HOST: ${ALERT_SMTP_HOST:-smtp.example.com:587}
+      ALERT_SMTP_USER: ${ALERT_SMTP_USER:-monitoring@example.com}
+    secrets: [alert_smtp_password, alert_webhook_url]
+    volumes:
+      - ./alertmanager:/etc/alertmanager:ro
+      - alertmanager_data:/alertmanager
+    networks: [metrics, edge]
+    mem_limit: 256m
+
+  grafana:
+    <<: *restart
+    image: grafana/grafana:12.1.1
+    environment:
+      GF_SERVER_ROOT_URL: https://${MONITORING_DOMAIN}/grafana/
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      GF_SECURITY_COOKIE_SECURE: "true"
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GRAFANA_RO_PASSWORD_FILE: /run/secrets/grafana_ro_password
+      HOMER_PUBLIC_URL: https://${MONITORING_DOMAIN}/homer
+    secrets: [grafana_admin_password, grafana_ro_password]
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    networks: [edge, metrics, backend]
+    depends_on: [prometheus, postgres]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    mem_limit: 1g
+
+  postgres-exporter:
+    <<: *restart
+    image: prometheuscommunity/postgres-exporter:v0.17.1
+    environment:
+      DATA_SOURCE_NAME_FILE: /run/secrets/monitoring_dsn
+    secrets: [monitoring_dsn]
+    networks: [backend, metrics]
+    mem_limit: 128m
+
+  homer-db-exporter:
+    <<: *restart
+    image: prometheuscommunity/postgres-exporter:v0.17.1
+    environment:
+      DATA_SOURCE_NAME_FILE: /run/secrets/homer_dsn
+    secrets: [homer_dsn]
+    networks: [homer, metrics]
+    mem_limit: 128m
+
+  nats-exporter:
+    <<: *restart
+    image: natsio/prometheus-nats-exporter:0.17.3
+    command: ["-jsz=all", "-varz", "-connz", "http://nats:8222"]
+    networks: [metrics]
+    depends_on: [nats]
+    mem_limit: 128m

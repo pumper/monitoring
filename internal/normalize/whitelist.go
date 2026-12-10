@@ -25,7 +25,8 @@ var commonFields = []field{
 	{"sip_from_tag", []string{"variable_sip_from_tag"}, 's'},
 	{"sip_to_tag", []string{"variable_sip_to_tag"}, 's'},
 	{"sofia_profile", []string{"variable_sofia_profile_name"}, 's'},
-	{"gateway", []string{"variable_sip_gateway_name"}, 's'},
+	{"gateway", []string{"variable_sip_gateway_name"}, 's'},    // outbound leg via a gateway
+	{"inbound_gateway", []string{"variable_sip_gateway"}, 's'}, // inbound leg on a registering gateway (gw= in R-URI)
 	{"egress_gateway", []string{"variable_pbx_cdr_egress_gateway"}, 's'},
 	{"caller_number", []string{"Caller-Caller-ID-Number"}, 's'},
 	{"callee_number", []string{"Caller-Callee-ID-Number"}, 's'},

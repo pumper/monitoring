@@ -1,0 +1,92 @@
+# KPI configuration. THE OWNER MUST REVIEW the cause and code mappings below;
+# they are documented in docs/kpi-catalog.md. All thresholds are placeholders.
+
+slots:
+  base_seconds: 300            # 5 min base slot (UTC aligned)
+  rollups: [900, 3600, 86400]  # 15 min, 1 h, 1 day
+  late_window: 10m             # late events accepted; slot rows are re-finalized
+
+# Which A-legs are "bids" (initial INVITE received on an inbound trunk) and
+# which B-legs are "seizures" (initial INVITE sent on an outbound trunk).
+trunks:
+  # A B-leg with variable_sip_gateway_name is always a seizure on that gateway.
+  # An A-leg is a bid when it carries variable_sip_gateway (registering
+  # carrier gateway), arrives on one of these sofia profiles, or comes from
+  # one of these peers.
+  inbound_profiles: ["external", "gw_*"]
+  peers: []                     # - {name: carrier-a, cidr: 203.0.113.0/24}
+  max_gateways: 200             # label cap; others -> "other"
+
+# Final SIP code to NER category (RFC 6076 NER: answer, user busy, ring no
+# answer, terminal reject count as "network effective").
+ner:
+  answer: [200]
+  user_busy: [486, 600]
+  ring_no_answer: [480, 408]    # 408 only when the callee was alerted; see docs
+  terminal_reject: [403, 404, 484, 485, 603, 604, 410]
+# Hangup causes used when no SIP code is available (A-leg only calls, etc.)
+cause_to_sip:
+  NORMAL_CLEARING: 200
+  USER_BUSY: 486
+  NO_ANSWER: 480
+  NO_USER_RESPONSE: 408
+  CALL_REJECTED: 603
+  UNALLOCATED_NUMBER: 404
+  NO_ROUTE_DESTINATION: 404
+  INVALID_NUMBER_FORMAT: 484
+  NORMAL_TEMPORARY_FAILURE: 503
+  SWITCH_CONGESTION: 503
+  NORMAL_CIRCUIT_CONGESTION: 503
+  DESTINATION_OUT_OF_ORDER: 502
+  RECOVERY_ON_TIMER_EXPIRE: 408
+  ORIGINATOR_CANCEL: 487
+  SUBSCRIBER_ABSENT: 480
+  EXCHANGE_ROUTING_ERROR: 483
+  MANDATORY_IE_MISSING: 400
+  INCOMPATIBLE_DESTINATION: 488
+  BEARERCAPABILITY_NOTAVAIL: 488
+  SERVICE_UNAVAILABLE: 503
+  NETWORK_OUT_OF_ORDER: 500
+  INTERWORKING: 500
+
+# Internal blocking: A-leg calls that never got a B-leg, split by reason
+# using the A-leg hangup cause. Unlisted causes -> "other".
+blocking:
+  # A-legs that end without B-leg for these reasons are NOT eligible (the
+  # caller left, or the call was served locally: IVR, voicemail, ...).
+  not_eligible_causes: [ORIGINATOR_CANCEL, NORMAL_CLEARING]
+  reasons:
+    capacity: [SWITCH_CONGESTION, NORMAL_CIRCUIT_CONGESTION, RESOURCE_UNAVAILABLE, OUTGOING_CALL_BARRED]
+    routing_failure: [NO_ROUTE_DESTINATION, UNALLOCATED_NUMBER, INVALID_NUMBER_FORMAT, EXCHANGE_ROUTING_ERROR, NO_ROUTE_TRANSIT_NET]
+    pbx_rejection: [CALL_REJECTED, FACILITY_REJECTED, INCOMING_CALL_BARRED, BEARERCAPABILITY_NOTAUTH, USER_BUSY]
+
+# Response classes reported separately (others fall into "<n>xx").
+response_classes: ["2xx", "3xx", "401/407", "403", "404", "408", "480", "486", "487", "500", "503", "504", "6xx"]
+
+destination_groups:
+  file: ""                      # optional CSV "prefix,group"; empty = no groups
+  max_groups: 50                # cardinality cap; others -> "other"
+  prefixes: {}                  # inline map, e.g. {"0912": "mobile-mci", "021": "tehran"}
+
+media:
+  mos_threshold: 3.5
+  assumed_one_way_delay_ms: 0   # NOT measured (no RTCP, no packet capture); used in Id only
+  bpl:
+    PCMA: 25.1
+    PCMU: 25.1
+
+capacity_knee:
+  carried_ratio_min: 0.95       # carried CPS / offered CPS
+  blocking_pct_max: 1.0
+  p99_dcreate_ms_max: 500
+  p99_srd_ms_max: 3000
+  fail_5xx_pct_max: 2.0
+  timeout_pct_max: 1.0
+  rtp_loss_pct_max: 1.0
+  mos_min: 3.8
+
+privacy:
+  mode: masked                  # full | masked | hash
+  mask_keep_prefix: 4
+  mask_keep_suffix: 2
+  hash_key_file: /run/secrets/number_hash_key

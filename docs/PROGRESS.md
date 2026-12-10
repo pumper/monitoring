@@ -50,3 +50,62 @@ drops CHANNEL_PROGRESS 3000, PROGRESS_MEDIA 1500, BRIDGE 1500, UNBRIDGE 1500, CR
 gap events delivered after recovery: total 18200 = sum of per-type drops; gap records dropped: 0
 ```
 Gate: **PASSED**.
+
+## M2 - server: ingestion, JetStream, processor, PostgreSQL
+
+Built: `internal/server/ingest` (per-agent hashed bearer tokens, constant-time
+compare, size limits, per-agent token-bucket rate limit, per-event validation,
+batch_id replay window, partial-success response, ack only after JetStream
+PubAck), `internal/server/bus` (own JetStream stream MONITORING_EVENTS, file
+storage, size/age limits, 30 min duplicate window, configurable replicas),
+`internal/server/db` (embedded checksummed append-only migrations, daily
+partitions, retention jobs), `internal/server/processor` (dedup by raw_events
+PK, leg merge, call finalization, slot recomputation, system events -> node
+samples and Prometheus gauges), `internal/server/api`, `cmd/ingestion`,
+`cmd/processor`. The KPI engine package (`internal/kpi`) landed in the same
+commit because the processor depends on it; its gate is M3.
+
+Gate (executed 2026-12-10):
+```
+$ go vet ./... && go build ./...                                  -> ok
+$ go test -race -count=1 ./internal/...                           -> ok (11 packages)
+$ MONITORING_INTEGRATION=1 go test -race -count=1 ./tests/integration/
+  TestMigrationsAndPartitions (migrate twice, checksum tamper refused, 104 daily partitions, retention drops) PASS
+  TestPipelineEndToEnd (agent -> HTTPS -> ingestion -> JetStream -> processor -> PostgreSQL, 50 calls) PASS
+  TestDuplicatesAndPartialBatches (replayed batch, duplicate events, 3 invalid + 1 valid = 207, foreign node 403, bad token 401, processor replay no-op) PASS
+  ok  github.com/pumper/monitoring/tests/integration 20.092s
+```
+A4 (synthesizer -> mock ESL -> real agent -> HTTPS -> ingestion -> embedded JetStream -> processor -> PostgreSQL 17.6 in docker, same host):
+```
+A4 sustained: 240000 events (34284 HANGUP_COMPLETE) in 1m0.001s = 4000 events/s offered;
+              persisted all after 1m0.996s; agent drops 0, reader drops 0, retries 0          PASS
+A4 outage:    1m0s at 2000/s: 120000 events (17142 HANGUP_COMPLETE) queued; queue peak depth 117500 (104 MiB);
+              recovered in 22.599s; drops map[]; transport errors 880                          PASS
+```
+Caveat: everything ran on one 16-core host; the network between agent and
+server was loopback. Gate: **PASSED**.
+
+## M3 - KPI engine and call model
+
+Built: `internal/kpi` (call model from legs, bid/seizure/answer, ABR, ASR,
+SER, SEER, ISA, NER, forwarding/blocking by reason, AHT/ACT, D_Create, SRD,
+PDD, answer delay, response codes by class/producer/release party, Erlang
+in/out/bridged with occupancy split across slot boundaries, per-second peak
+CPS, fixed-bucket mergeable histograms with P50/P95/P99, roll-ups, destination
+groups, test-traffic classes, media: loss, system-added loss, E-model R/MOS),
+`config/kpi.yaml`, accuracy tests `tests/accuracy`.
+
+Gate (executed 2026-12-10): `MONITORING_INTEGRATION=1 go test -count=1 -v ./tests/accuracy/`
+```
+--- PASS: TestAccuracy (30.11s)          58 checks, all exact or within tolerance (full output: docs/accuracy-run.txt)
+    bids 3600/3600, seizures 3343/3343, answered 1801/1801, ASR 53.8738/53.8738, ABR 50.0278/50.0278,
+    SER 53.8738, NER 84.6246, every SIP code count exact, AHT 111747.6938 ms exact, ACT 200000.3 ms,
+    D_Create P99 25.05 ms, SRD P50 900 ms, Erlang in/out/bridged per 5-min slot within 1 ms of occupancy per call,
+    total in-occupancy 373660.7433 s exact, per-second peak CPS = 2 in every full slot, worst MOS 4.3281 (E-model, 1% loss),
+    hourly roll-up = sum of 5-min slots, re-finalization of every call did not double count.
+--- PASS: TestAccuracyTestTraffic (8.81s)  production 15 / test_run 5 / test_excluded 10
+```
+Bug found and fixed by this gate: the "call ready" query filtered legs by
+event time (last 3 days), so replayed historic traffic never finalized; it now
+uses arrival time (`updated_at`, new index in migration 0003). A4 was re-run
+after the fix (numbers above). Gate: **PASSED**.

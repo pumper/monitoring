@@ -124,3 +124,13 @@ func (e *Event) Validate(now time.Time) error {
 	}
 	return nil
 }
+
+// maxErrors bounds the error list in a response.
+const maxErrors = 50
+
+// AddErr records "index: reason" (bounded).
+func (r *IngestResponse) AddErr(i int, msg string) {
+	if len(r.Errors) < maxErrors {
+		r.Errors = append(r.Errors, fmt.Sprintf("%d: %s", i, msg))
+	}
+}

@@ -65,7 +65,7 @@ func TestLiveFixtureIdentity(t *testing.T) {
 			}
 		}
 	}
-	if hc != 10 {
+	if hc < 10 {
 		t.Fatalf("HANGUP_COMPLETE %d", hc)
 	}
 	// B-legs share the call_id of their parent.

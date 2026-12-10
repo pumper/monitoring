@@ -1,0 +1,52 @@
+# heplify 2.1.2 - passive SIP/RTCP capture on the PBX host, HEP over TLS to
+# the monitoring server (HOMER + sip-kpi). Runs as an unprivileged user with
+# CAP_NET_RAW only (verified sufficient in M0, V8). Promiscuous mode is not
+# used (CAP_NET_ADMIN not granted): FreeSWITCH traffic is addressed to this host.
+[Unit]
+Description=heplify passive SIP capture (monitoring)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/heplify -config /etc/heplify/heplify.json
+Restart=always
+RestartSec=3s
+User=heplify
+Group=heplify
+StateDirectory=heplify
+WorkingDirectory=/var/lib/heplify
+UMask=0077
+AmbientCapabilities=CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_RAW
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK AF_PACKET
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
+# Bounded resource use on the PBX host (tune after runbook R3).
+CPUQuota=50%
+MemoryMax=512M
+MemoryHigh=384M
+TasksMax=256
+Nice=10
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

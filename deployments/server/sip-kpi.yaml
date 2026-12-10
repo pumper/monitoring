@@ -1,0 +1,11 @@
+# sip-kpi configuration. Producer and direction need the PBX addresses.
+node_id: pbx-01
+pbx_addresses: ["192.0.2.10"]          # every IP FreeSWITCH binds (all sofia profiles)
+hep_allow: ["192.0.2.10/32"]           # HEP senders (the PBX hosts); firewall is the primary control
+peers:                                 # trunk peers -> gateway label (bounded set)
+  - {name: carrier1, cidr: 203.0.113.0/24}
+# methods not stored in HOMER (default exactly these four); sip-kpi still
+# counts them per source. Overridden by HOMER_DISCARD_METHODS env.
+discard_methods: [OPTIONS, REGISTER, SUBSCRIBE, NOTIFY]
+top_n: 20
+window: 1m
