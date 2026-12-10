@@ -10,3 +10,4 @@ coverage.*
 /deployments/server/secrets/
 /tmp/
 .pbx-baseline
+/images/
