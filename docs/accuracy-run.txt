@@ -1,0 +1,64 @@
+=== RUN   TestAccuracy
+    accuracy_test.go:239: bids                         got    3600.0000 want    3600.0000
+    accuracy_test.go:240: seizures                     got    3343.0000 want    3343.0000
+    accuracy_test.go:241: answered                     got    1801.0000 want    1801.0000
+    accuracy_test.go:242: invites_200                  got    1801.0000 want    1801.0000
+    accuracy_test.go:243: invites_seer                 got    2572.0000 want    2572.0000
+    accuracy_test.go:244: invites_isa                  got     514.0000 want     514.0000
+    accuracy_test.go:245: ner_effective                got    2829.0000 want    2829.0000
+    accuracy_test.go:246: blocked (no route)           got     257.0000 want     257.0000
+    accuracy_test.go:248: ASR %                        got      53.8738 want      53.8738
+    accuracy_test.go:249: ABR %                        got      50.0278 want      50.0278
+    accuracy_test.go:250: SER %                        got      53.8738 want      53.8738
+    accuracy_test.go:251: NER %                        got      84.6246 want      84.6246
+    accuracy_test.go:260: sip_code 603                 got     257.0000 want     257.0000
+    accuracy_test.go:260: sip_code 503                 got     257.0000 want     257.0000
+    accuracy_test.go:260: sip_code 408                 got     257.0000 want     257.0000
+    accuracy_test.go:260: sip_code 487                 got     257.0000 want     257.0000
+    accuracy_test.go:260: sip_code 404                 got     257.0000 want     257.0000
+    accuracy_test.go:260: sip_code 480                 got     257.0000 want     257.0000
+    accuracy_test.go:260: sip_code 200                 got    1801.0000 want    1801.0000
+    accuracy_test.go:260: sip_code 486                 got     257.0000 want     257.0000
+    accuracy_test.go:267: CPS in avg 10:00             got       2.0000 want       2.0000
+    accuracy_test.go:272: CPS in peak 10:00            got       2.0000 want       2.0000
+    accuracy_test.go:267: CPS in avg 10:05             got       2.0000 want       2.0000
+    accuracy_test.go:272: CPS in peak 10:05            got       2.0000 want       2.0000
+    accuracy_test.go:267: CPS in avg 10:10             got       2.0000 want       2.0000
+    accuracy_test.go:272: CPS in peak 10:10            got       2.0000 want       2.0000
+    accuracy_test.go:267: CPS in avg 10:15             got       2.0000 want       2.0000
+    accuracy_test.go:272: CPS in peak 10:15            got       2.0000 want       2.0000
+    accuracy_test.go:267: CPS in avg 10:20             got       2.0000 want       2.0000
+    accuracy_test.go:272: CPS in peak 10:20            got       2.0000 want       2.0000
+    accuracy_test.go:277: Erlang in  10:00             got     139.0827 want     139.0827
+    accuracy_test.go:278: Erlang out 10:00             got     139.0343 want     139.0343
+    accuracy_test.go:279: Erlang br  10:00             got     131.6417 want     131.6417
+    accuracy_test.go:277: Erlang in  10:05             got     207.4745 want     207.4745
+    accuracy_test.go:278: Erlang out 10:05             got     207.4255 want     207.4255
+    accuracy_test.go:279: Erlang br  10:05             got     199.9988 want     199.9988
+    accuracy_test.go:277: Erlang in  10:10             got     207.4811 want     207.4811
+    accuracy_test.go:278: Erlang out 10:10             got     207.4321 want     207.4321
+    accuracy_test.go:279: Erlang br  10:10             got     200.0055 want     200.0055
+    accuracy_test.go:277: Erlang in  10:15             got     207.4860 want     207.4860
+    accuracy_test.go:278: Erlang out 10:15             got     207.4370 want     207.4370
+    accuracy_test.go:279: Erlang br  10:15             got     200.0102 want     200.0102
+    accuracy_test.go:277: Erlang in  10:20             got     207.4841 want     207.4841
+    accuracy_test.go:278: Erlang out 10:20             got     207.4351 want     207.4351
+    accuracy_test.go:279: Erlang br  10:20             got     200.0051 want     200.0051
+    accuracy_test.go:277: Erlang in  10:25             got     207.4774 want     207.4774
+    accuracy_test.go:278: Erlang out 10:25             got     207.4285 want     207.4285
+    accuracy_test.go:279: Erlang br  10:25             got     199.9985 want     199.9985
+    accuracy_test.go:277: Erlang in  10:30             got      69.0500 want      69.0500
+    accuracy_test.go:278: Erlang out 10:30             got      69.0493 want      69.0493
+    accuracy_test.go:279: Erlang br  10:30             got      69.0087 want      69.0087
+    accuracy_test.go:288: total in-occupancy s         got  373660.7433 want  373660.7433
+    accuracy_test.go:302: AHT ms                       got  111747.6938 want  111747.6938
+    accuracy_test.go:304: ACT ms                       got  200000.3000 want  200000.3000
+    accuracy_test.go:310: D_Create P99 ms              got      25.0500 want      25.0500
+    accuracy_test.go:315: SRD P50 ms                   got     900.0000 want     900.0000
+    accuracy_test.go:320: worst MOS (1% loss)          got       4.3281 want       4.3281
+    accuracy_test.go:327: hourly roll-up bids          got    3600.0000 want    3600.0000
+--- PASS: TestAccuracy (30.11s)
+=== RUN   TestAccuracyTestTraffic
+--- PASS: TestAccuracyTestTraffic (8.81s)
+PASS
+ok  	github.com/pumper/monitoring/tests/accuracy	38.938s
