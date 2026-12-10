@@ -1,0 +1,499 @@
+{
+ "annotations": {
+  "list": [
+   {
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "monitoring-pg"
+    },
+    "enable": true,
+    "iconColor": "purple",
+    "name": "Test runs",
+    "target": {
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "SELECT extract(epoch from at)*1000 AS time, extract(epoch from end_at)*1000 AS timeend, title AS text, array_to_string(tags, ',') AS tags FROM alert_annotations WHERE $__timeFilter(at)"
+    }
+   }
+  ]
+ },
+ "description": "",
+ "editable": false,
+ "graphTooltip": 1,
+ "links": [
+  {
+   "asDropdown": true,
+   "tags": [
+    "pbx-monitoring"
+   ],
+   "title": "PBX Monitoring",
+   "type": "dashboards"
+  }
+ ],
+ "panels": [
+  {
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "description": "",
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "fillOpacity": 10,
+      "lineWidth": 1,
+      "spanNulls": false,
+      "stacking": {
+       "mode": "none"
+      }
+     },
+     "noValue": "not available",
+     "unit": "ms"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 0
+   },
+   "id": 1,
+   "options": {
+    "legend": {
+     "calcs": [
+      "mean",
+      "max",
+      "lastNotNull"
+     ],
+     "displayMode": "table",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "histogram_quantile(0.5, sum by (le) (rate(pbx_signaling_delay_ms_bucket{node_id=~\"$node\",traffic_class=\"$traffic\",kind=\"d_create\"}[$__rate_interval])))",
+     "legendFormat": "P50",
+     "refId": "A"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "histogram_quantile(0.95, sum by (le) (rate(pbx_signaling_delay_ms_bucket{node_id=~\"$node\",traffic_class=\"$traffic\",kind=\"d_create\"}[$__rate_interval])))",
+     "legendFormat": "P95",
+     "refId": "B"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "histogram_quantile(0.99, sum by (le) (rate(pbx_signaling_delay_ms_bucket{node_id=~\"$node\",traffic_class=\"$traffic\",kind=\"d_create\"}[$__rate_interval])))",
+     "legendFormat": "P99",
+     "refId": "C"
+    }
+   ],
+   "title": "D_Create (A-leg create -> B-leg create; includes SIP parsing and dialplan)",
+   "type": "timeseries"
+  },
+  {
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "description": "",
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "fillOpacity": 10,
+      "lineWidth": 1,
+      "spanNulls": false,
+      "stacking": {
+       "mode": "none"
+      }
+     },
+     "noValue": "not available",
+     "unit": "ms"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 0
+   },
+   "id": 2,
+   "options": {
+    "legend": {
+     "calcs": [
+      "mean",
+      "max",
+      "lastNotNull"
+     ],
+     "displayMode": "table",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "histogram_quantile(0.5, sum by (le) (rate(pbx_signaling_delay_ms_bucket{node_id=~\"$node\",traffic_class=\"$traffic\",kind=\"srd\"}[$__rate_interval])))",
+     "legendFormat": "P50",
+     "refId": "A"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "histogram_quantile(0.95, sum by (le) (rate(pbx_signaling_delay_ms_bucket{node_id=~\"$node\",traffic_class=\"$traffic\",kind=\"srd\"}[$__rate_interval])))",
+     "legendFormat": "P95",
+     "refId": "B"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "histogram_quantile(0.99, sum by (le) (rate(pbx_signaling_delay_ms_bucket{node_id=~\"$node\",traffic_class=\"$traffic\",kind=\"srd\"}[$__rate_interval])))",
+     "legendFormat": "P99",
+     "refId": "C"
+    }
+   ],
+   "title": "SRD (INVITE sent -> first provisional, from ESL)",
+   "type": "timeseries"
+  },
+  {
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "description": "",
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "fillOpacity": 10,
+      "lineWidth": 1,
+      "spanNulls": false,
+      "stacking": {
+       "mode": "none"
+      }
+     },
+     "noValue": "not available",
+     "unit": "ms"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 8
+   },
+   "id": 3,
+   "options": {
+    "legend": {
+     "calcs": [
+      "mean",
+      "max",
+      "lastNotNull"
+     ],
+     "displayMode": "table",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "histogram_quantile(0.5, sum by (le) (rate(pbx_signaling_delay_ms_bucket{node_id=~\"$node\",traffic_class=\"$traffic\",kind=\"pdd\"}[$__rate_interval])))",
+     "legendFormat": "P50",
+     "refId": "A"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "histogram_quantile(0.95, sum by (le) (rate(pbx_signaling_delay_ms_bucket{node_id=~\"$node\",traffic_class=\"$traffic\",kind=\"pdd\"}[$__rate_interval])))",
+     "legendFormat": "P95",
+     "refId": "B"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "histogram_quantile(0.99, sum by (le) (rate(pbx_signaling_delay_ms_bucket{node_id=~\"$node\",traffic_class=\"$traffic\",kind=\"pdd\"}[$__rate_interval])))",
+     "legendFormat": "P99",
+     "refId": "C"
+    }
+   ],
+   "title": "PDD (INVITE sent -> first provisional or answer)",
+   "type": "timeseries"
+  },
+  {
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "description": "",
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "fillOpacity": 10,
+      "lineWidth": 1,
+      "spanNulls": false,
+      "stacking": {
+       "mode": "none"
+      }
+     },
+     "noValue": "not available",
+     "unit": "ms"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 8
+   },
+   "id": 4,
+   "options": {
+    "legend": {
+     "calcs": [
+      "mean",
+      "max",
+      "lastNotNull"
+     ],
+     "displayMode": "table",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "histogram_quantile(0.5, sum by (le) (rate(pbx_signaling_delay_ms_bucket{node_id=~\"$node\",traffic_class=\"$traffic\",kind=\"answer\"}[$__rate_interval])))",
+     "legendFormat": "P50",
+     "refId": "A"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "histogram_quantile(0.95, sum by (le) (rate(pbx_signaling_delay_ms_bucket{node_id=~\"$node\",traffic_class=\"$traffic\",kind=\"answer\"}[$__rate_interval])))",
+     "legendFormat": "P95",
+     "refId": "B"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "histogram_quantile(0.99, sum by (le) (rate(pbx_signaling_delay_ms_bucket{node_id=~\"$node\",traffic_class=\"$traffic\",kind=\"answer\"}[$__rate_interval])))",
+     "legendFormat": "P99",
+     "refId": "C"
+    }
+   ],
+   "title": "Answer delay (INVITE sent -> answer)",
+   "type": "timeseries"
+  },
+  {
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "description": "trying = INVITE->100, srd = INVITE->first non-100 provisional, ack = 2xx->ACK, bye = BYE->final. Not available until the SIP layer sends data.",
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "fillOpacity": 10,
+      "lineWidth": 1,
+      "spanNulls": false,
+      "stacking": {
+       "mode": "none"
+      }
+     },
+     "noValue": "not available",
+     "unit": "ms"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 16
+   },
+   "id": 5,
+   "options": {
+    "legend": {
+     "calcs": [
+      "mean",
+      "max",
+      "lastNotNull"
+     ],
+     "displayMode": "table",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "histogram_quantile(0.95, sum by (le, kind) (rate(sipkpi_delay_ms_bucket[$__rate_interval])))",
+     "legendFormat": "{{kind}}",
+     "refId": "A"
+    }
+   ],
+   "title": "SIP-level delays from sip-kpi (P95)",
+   "type": "timeseries"
+  },
+  {
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "monitoring-pg"
+   },
+   "description": "",
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "fillOpacity": 10,
+      "lineWidth": 1
+     },
+     "noValue": "not available",
+     "unit": "ms"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 16
+   },
+   "id": 6,
+   "options": {
+    "legend": {
+     "calcs": [
+      "mean",
+      "max"
+     ],
+     "displayMode": "table",
+     "placement": "bottom"
+    }
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "monitoring-pg"
+     },
+     "editorMode": "code",
+     "format": "time_series",
+     "rawQuery": true,
+     "rawSql": "SELECT slot_start AS time,\n  (histograms->'h'->'d_create_ms'->>'max')::float AS \"max\", (histograms->'h'->'d_create_ms'->>'min')::float AS \"min\",\n  (histograms->'h'->'d_create_ms'->>'s')::float/NULLIF((histograms->'h'->'d_create_ms'->>'n')::float,0) AS \"mean\"\nFROM kpi_slots WHERE slot_len=300 AND $__timeFilter(slot_start) AND node_id IN (${node:sqlstring}) AND traffic_class=${traffic:sqlstring}\n  AND in_gateway='*' AND out_gateway='*' AND call_type='*' AND destination_group='*' ORDER BY 1",
+     "refId": "A"
+    }
+   ],
+   "title": "D_Create P99 / min / max per slot (from kpi_slots)",
+   "type": "timeseries"
+  }
+ ],
+ "refresh": "1m",
+ "schemaVersion": 39,
+ "tags": [
+  "pbx-monitoring",
+  "delays"
+ ],
+ "templating": {
+  "list": [
+   {
+    "current": {},
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prometheus"
+    },
+    "includeAll": true,
+    "label": "Node",
+    "multi": true,
+    "name": "node",
+    "query": "label_values(monitoring_agent_esl_connected, node_id)",
+    "refresh": 2,
+    "sort": 1,
+    "type": "query"
+   },
+   {
+    "current": {
+     "text": "production",
+     "value": "production"
+    },
+    "includeAll": false,
+    "label": "Traffic class",
+    "multi": false,
+    "name": "traffic",
+    "options": [
+     {
+      "selected": true,
+      "text": "production",
+      "value": "production"
+     },
+     {
+      "selected": false,
+      "text": "test_run",
+      "value": "test_run"
+     },
+     {
+      "selected": false,
+      "text": "test_excluded",
+      "value": "test_excluded"
+     }
+    ],
+    "query": "production,test_run,test_excluded",
+    "type": "custom"
+   }
+  ]
+ },
+ "time": {
+  "from": "now-6h",
+  "to": "now"
+ },
+ "timezone": "utc",
+ "title": "PBX Signaling delays",
+ "uid": "pbx-delays",
+ "version": 1
+}

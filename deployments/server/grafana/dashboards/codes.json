@@ -1,0 +1,307 @@
+{
+ "annotations": {
+  "list": [
+   {
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "monitoring-pg"
+    },
+    "enable": true,
+    "iconColor": "purple",
+    "name": "Test runs",
+    "target": {
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "SELECT extract(epoch from at)*1000 AS time, extract(epoch from end_at)*1000 AS timeend, title AS text, array_to_string(tags, ',') AS tags FROM alert_annotations WHERE $__timeFilter(at)"
+    }
+   }
+  ]
+ },
+ "description": "",
+ "editable": false,
+ "graphTooltip": 1,
+ "links": [
+  {
+   "asDropdown": true,
+   "tags": [
+    "pbx-monitoring"
+   ],
+   "title": "PBX Monitoring",
+   "type": "dashboards"
+  }
+ ],
+ "panels": [
+  {
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "description": "",
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "fillOpacity": 10,
+      "lineWidth": 1,
+      "spanNulls": false,
+      "stacking": {
+       "mode": "normal"
+      }
+     },
+     "noValue": "not available",
+     "unit": "reqps"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 24,
+    "x": 0,
+    "y": 0
+   },
+   "id": 1,
+   "options": {
+    "legend": {
+     "calcs": [
+      "mean",
+      "max",
+      "lastNotNull"
+     ],
+     "displayMode": "table",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "sum by (code_class, producer) (rate(pbx_final_responses_total{node_id=~\"$node\",traffic_class=\"$traffic\"}[$__rate_interval]))",
+     "legendFormat": "{{code_class}} {{producer}}",
+     "refId": "A"
+    }
+   ],
+   "title": "Final responses by class and producer",
+   "type": "timeseries"
+  },
+  {
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "description": "",
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "fillOpacity": 10,
+      "lineWidth": 1,
+      "spanNulls": false,
+      "stacking": {
+       "mode": "none"
+      }
+     },
+     "noValue": "not available",
+     "unit": "reqps"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 8
+   },
+   "id": 2,
+   "options": {
+    "legend": {
+     "calcs": [
+      "mean",
+      "max",
+      "lastNotNull"
+     ],
+     "displayMode": "table",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "sum by (code, producer) (rate(sipkpi_responses_total{method=\"INVITE\"}[$__rate_interval]))",
+     "legendFormat": "{{code}} {{producer}}",
+     "refId": "A"
+    }
+   ],
+   "title": "INVITE responses by code (sip-kpi)",
+   "type": "timeseries"
+  },
+  {
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "description": "",
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "fillOpacity": 10,
+      "lineWidth": 1,
+      "spanNulls": false,
+      "stacking": {
+       "mode": "none"
+      }
+     },
+     "noValue": "not available",
+     "unit": "reqps"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 8
+   },
+   "id": 3,
+   "options": {
+    "legend": {
+     "calcs": [
+      "mean",
+      "max",
+      "lastNotNull"
+     ],
+     "displayMode": "table",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "sum by (gateway, class) (rate(sipkpi_responses_total{method=\"INVITE\",code!~\"1..\"}[$__rate_interval]))",
+     "legendFormat": "{{gateway}} {{class}}",
+     "refId": "A"
+    }
+   ],
+   "title": "INVITE responses by gateway (sip-kpi)",
+   "type": "timeseries"
+  },
+  {
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "monitoring-pg"
+   },
+   "description": "487 alone is not classified as user or network.",
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "filterable": true
+     },
+     "noValue": "no rows"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 10,
+    "w": 24,
+    "x": 0,
+    "y": 16
+   },
+   "id": 4,
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "monitoring-pg"
+     },
+     "editorMode": "code",
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "SELECT final_sip_code AS code, response_class AS class, producer, release_party, hangup_cause, count(*) AS calls\nFROM calls WHERE $__timeFilter(start_at) AND node_id IN (${node:sqlstring}) AND traffic_class=${traffic:sqlstring}\nGROUP BY 1,2,3,4,5 ORDER BY 6 DESC LIMIT 200",
+     "refId": "A"
+    }
+   ],
+   "title": "Response codes, hangup causes and release party (selected range)",
+   "type": "table"
+  }
+ ],
+ "refresh": "1m",
+ "schemaVersion": 39,
+ "tags": [
+  "pbx-monitoring",
+  "sip"
+ ],
+ "templating": {
+  "list": [
+   {
+    "current": {},
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prometheus"
+    },
+    "includeAll": true,
+    "label": "Node",
+    "multi": true,
+    "name": "node",
+    "query": "label_values(monitoring_agent_esl_connected, node_id)",
+    "refresh": 2,
+    "sort": 1,
+    "type": "query"
+   },
+   {
+    "current": {
+     "text": "production",
+     "value": "production"
+    },
+    "includeAll": false,
+    "label": "Traffic class",
+    "multi": false,
+    "name": "traffic",
+    "options": [
+     {
+      "selected": true,
+      "text": "production",
+      "value": "production"
+     },
+     {
+      "selected": false,
+      "text": "test_run",
+      "value": "test_run"
+     },
+     {
+      "selected": false,
+      "text": "test_excluded",
+      "value": "test_excluded"
+     }
+    ],
+    "query": "production,test_run,test_excluded",
+    "type": "custom"
+   }
+  ]
+ },
+ "time": {
+  "from": "now-6h",
+  "to": "now"
+ },
+ "timezone": "utc",
+ "title": "PBX Response codes",
+ "uid": "pbx-codes",
+ "version": 1
+}

@@ -1,0 +1,245 @@
+{
+ "annotations": {
+  "list": [
+   {
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "monitoring-pg"
+    },
+    "enable": true,
+    "iconColor": "purple",
+    "name": "Test runs",
+    "target": {
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "SELECT extract(epoch from at)*1000 AS time, extract(epoch from end_at)*1000 AS timeend, title AS text, array_to_string(tags, ',') AS tags FROM alert_annotations WHERE $__timeFilter(at)"
+    }
+   }
+  ]
+ },
+ "description": "",
+ "editable": false,
+ "graphTooltip": 1,
+ "links": [
+  {
+   "asDropdown": true,
+   "tags": [
+    "pbx-monitoring"
+   ],
+   "title": "PBX Monitoring",
+   "type": "dashboards"
+  }
+ ],
+ "panels": [
+  {
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "monitoring-pg"
+   },
+   "description": "",
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "filterable": true
+     },
+     "noValue": "no rows"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "SIP (HOMER)"
+      },
+      "properties": [
+       {
+        "id": "links",
+        "value": [
+         {
+          "targetBlank": true,
+          "title": "Open in HOMER",
+          "url": "${__value.raw}"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "call_id"
+      },
+      "properties": [
+       {
+        "id": "links",
+        "value": [
+         {
+          "title": "Call detail",
+          "url": "/grafana/d/pbx-call-detail/pbx-call-detail?var-call_id=${__value.raw}&from=${__from}&to=${__to}"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "gridPos": {
+    "h": 5,
+    "w": 24,
+    "x": 0,
+    "y": 0
+   },
+   "id": 1,
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "monitoring-pg"
+     },
+     "editorMode": "code",
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "SELECT call_id, start_at, end_at, call_type, traffic_class, in_gateway, out_gateway, caller_number, destination_number, answered,\n  final_sip_code, response_class, ner_category, producer, release_party, hangup_cause, a_hangup_cause, block_reason,\n  d_create_ms, srd_ms, pdd_ms, answer_delay_ms, aht_ms, act_ms, media_bypassed, mos_worst, CASE WHEN COALESCE(end_at,start_at) < now() - (${homer_retention:sqlstring})::interval THEN 'SIP not retained'\n  ELSE ${homer_url:sqlstring} || '/search/result?' || replace(replace(replace(replace(replace(replace(replace(replace(replace(\n    '{\"timestamp\":{\"from\":' || (extract(epoch from start_at - interval '5 min')*1000)::bigint || ',\"to\":' || (extract(epoch from COALESCE(end_at,start_at) + interval '5 min')*1000)::bigint ||\n    '},\"param\":{\"search\":{\"1_call\":{\"callid\":' || array_to_json(sip_call_ids)::text || '}},\"location\":{},\"transaction\":{},\"id\":{},\"timezone\":{}}}',\n    '%', '%25'), '\"', '%22'), '{', '%7B'), '}', '%7D'), ' ', '%20'), '#', '%23'), '&', '%26'), '+', '%2B'), '?', '%3F') || '=' END AS \"SIP (HOMER)\"\nFROM calls WHERE call_id = ${call_id:sqlstring} ORDER BY start_at DESC LIMIT 1",
+     "refId": "A"
+    }
+   ],
+   "title": "Call",
+   "type": "table"
+  },
+  {
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "monitoring-pg"
+   },
+   "description": "",
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "filterable": true
+     },
+     "noValue": "no rows"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 24,
+    "x": 0,
+    "y": 5
+   },
+   "id": 2,
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "monitoring-pg"
+     },
+     "editorMode": "code",
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "SELECT leg_id, leg_role, parent_leg_id, direction, sip_call_id, sofia_profile, gateway, created_at, outgoing_at, progress_at,\n  progress_media_at, answered_at, hangup_at, hangup_cause, sip_term_status, sip_invite_failure_status, sip_hangup_disposition, media_bypassed,\n  rtp->>'rtp_in_media_packet_count' AS rtp_in_pkts, rtp->>'rtp_in_flaw_total' AS rtp_in_lost, rtp->>'rtp_out_media_packet_count' AS rtp_out_pkts,\n  rtp->>'rtp_in_jitter_max_variance' AS jitter_max_var, rtp->>'rtp_in_mos' AS fs_mos\nFROM legs WHERE call_id = ${call_id:sqlstring} ORDER BY created_at",
+     "refId": "A"
+    }
+   ],
+   "title": "Legs",
+   "type": "table"
+  },
+  {
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "monitoring-pg"
+   },
+   "description": "",
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "filterable": true
+     },
+     "noValue": "no rows"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 4,
+    "w": 24,
+    "x": 0,
+    "y": 13
+   },
+   "id": 3,
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "monitoring-pg"
+     },
+     "editorMode": "code",
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "SELECT media->'a'->>'loss_pct' AS \"loss % A\", media->'b'->>'loss_pct' AS \"loss % B\", media->'a'->>'mos' AS \"MOS A\", media->'b'->>'mos' AS \"MOS B\",\n  media->'a'->>'r_factor' AS \"R A\", media->'b'->>'r_factor' AS \"R B\", media->>'sys_loss_a_to_b_pct' AS \"sys loss A->B %\",\n  media->>'sys_loss_b_to_a_pct' AS \"sys loss B->A %\", 'not measured' AS \"one-way delay\"\nFROM calls WHERE call_id = ${call_id:sqlstring} AND media IS NOT NULL LIMIT 1",
+     "refId": "A"
+    }
+   ],
+   "title": "Media (E-model per direction; bypassed calls have no row)",
+   "type": "table"
+  }
+ ],
+ "refresh": "1m",
+ "schemaVersion": 39,
+ "tags": [
+  "pbx-monitoring",
+  "calls"
+ ],
+ "templating": {
+  "list": [
+   {
+    "current": {
+     "text": "",
+     "value": ""
+    },
+    "label": "call_id",
+    "name": "call_id",
+    "query": "",
+    "type": "textbox"
+   },
+   {
+    "current": {
+     "text": "__HOMER_PUBLIC_URL__",
+     "value": "__HOMER_PUBLIC_URL__"
+    },
+    "hide": 2,
+    "name": "homer_url",
+    "query": "__HOMER_PUBLIC_URL__",
+    "type": "constant"
+   },
+   {
+    "current": {
+     "text": "72 hours",
+     "value": "72 hours"
+    },
+    "hide": 2,
+    "name": "homer_retention",
+    "query": "72 hours",
+    "type": "constant"
+   }
+  ]
+ },
+ "time": {
+  "from": "now-6h",
+  "to": "now"
+ },
+ "timezone": "utc",
+ "title": "PBX Call detail",
+ "uid": "pbx-call-detail",
+ "version": 1
+}

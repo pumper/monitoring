@@ -1,0 +1,226 @@
+{
+ "annotations": {
+  "list": [
+   {
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "monitoring-pg"
+    },
+    "enable": true,
+    "iconColor": "purple",
+    "name": "Test runs",
+    "target": {
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "SELECT extract(epoch from at)*1000 AS time, extract(epoch from end_at)*1000 AS timeend, title AS text, array_to_string(tags, ',') AS tags FROM alert_annotations WHERE $__timeFilter(at)"
+    }
+   }
+  ]
+ },
+ "description": "",
+ "editable": false,
+ "graphTooltip": 1,
+ "links": [
+  {
+   "asDropdown": true,
+   "tags": [
+    "pbx-monitoring"
+   ],
+   "title": "PBX Monitoring",
+   "type": "dashboards"
+  }
+ ],
+ "panels": [
+  {
+   "gridPos": {
+    "h": 3,
+    "w": 24,
+    "x": 0,
+    "y": 0
+   },
+   "id": 1,
+   "options": {
+    "content": "Numbers are stored according to the privacy mode (full, masked or keyed hash). In *masked* mode type the masked form shown in results; the JSON API `GET /api/v1/calls?number=` applies the transformation for you. SIP is retained in HOMER for 72 h: older calls show *SIP not retained*.",
+    "mode": "markdown"
+   },
+   "title": "How to search",
+   "type": "text"
+  },
+  {
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "monitoring-pg"
+   },
+   "description": "",
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "filterable": true
+     },
+     "noValue": "no rows"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "SIP (HOMER)"
+      },
+      "properties": [
+       {
+        "id": "links",
+        "value": [
+         {
+          "targetBlank": true,
+          "title": "Open in HOMER",
+          "url": "${__value.raw}"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "call_id"
+      },
+      "properties": [
+       {
+        "id": "links",
+        "value": [
+         {
+          "title": "Call detail",
+          "url": "/grafana/d/pbx-call-detail/pbx-call-detail?var-call_id=${__value.raw}&from=${__from}&to=${__to}"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "gridPos": {
+    "h": 20,
+    "w": 24,
+    "x": 0,
+    "y": 3
+   },
+   "id": 2,
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "monitoring-pg"
+     },
+     "editorMode": "code",
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "SELECT call_id, start_at AS start, end_at AS \"end\", call_type, in_gateway, out_gateway, caller_number AS caller,\n  destination_number AS destination, answered, final_sip_code AS code, response_class, hangup_cause,\n  round((act_ms/1000)::numeric,1) AS \"duration s\", round(pdd_ms::numeric) AS \"PDD ms\", round(mos_worst::numeric,2) AS mos,\n  CASE WHEN COALESCE(end_at,start_at) < now() - (${homer_retention:sqlstring})::interval THEN 'SIP not retained'\n  ELSE ${homer_url:sqlstring} || '/search/result?' || replace(replace(replace(replace(replace(replace(replace(replace(replace(\n    '{\"timestamp\":{\"from\":' || (extract(epoch from start_at - interval '5 min')*1000)::bigint || ',\"to\":' || (extract(epoch from COALESCE(end_at,start_at) + interval '5 min')*1000)::bigint ||\n    '},\"param\":{\"search\":{\"1_call\":{\"callid\":' || array_to_json(sip_call_ids)::text || '}},\"location\":{},\"transaction\":{},\"id\":{},\"timezone\":{}}}',\n    '%', '%25'), '\"', '%22'), '{', '%7B'), '}', '%7D'), ' ', '%20'), '#', '%23'), '&', '%26'), '+', '%2B'), '?', '%3F') || '=' END AS \"SIP (HOMER)\"\nFROM calls\nWHERE $__timeFilter(start_at)\n  AND (${gateway:sqlstring} = '' OR in_gateway = ${gateway:sqlstring} OR out_gateway = ${gateway:sqlstring})\n  AND (${result:sqlstring} = '' OR response_class = ${result:sqlstring})\n  AND (${cause:sqlstring} = '' OR hangup_cause = ${cause:sqlstring})\n  AND (${number:sqlstring} = '' OR caller_number = ${number:sqlstring} OR destination_number = ${number:sqlstring})\n  AND (${sip_call_id:sqlstring} = '' OR ${sip_call_id:sqlstring} = ANY(sip_call_ids) OR call_id = ${sip_call_id:sqlstring})\n  AND COALESCE(act_ms,0) >= COALESCE(NULLIF(${min_duration_s:sqlstring},'')::float,0)*1000\n  AND traffic_class <> 'test_excluded'\nORDER BY start_at DESC LIMIT 500",
+     "refId": "A"
+    }
+   ],
+   "title": "Calls",
+   "type": "table"
+  }
+ ],
+ "refresh": "1m",
+ "schemaVersion": 39,
+ "tags": [
+  "pbx-monitoring",
+  "calls"
+ ],
+ "templating": {
+  "list": [
+   {
+    "current": {
+     "text": "",
+     "value": ""
+    },
+    "label": "Gateway",
+    "name": "gateway",
+    "query": "",
+    "type": "textbox"
+   },
+   {
+    "current": {
+     "text": "",
+     "value": ""
+    },
+    "label": "Result class (2xx, 486, 6xx, ...)",
+    "name": "result",
+    "query": "",
+    "type": "textbox"
+   },
+   {
+    "current": {
+     "text": "",
+     "value": ""
+    },
+    "label": "Hangup cause",
+    "name": "cause",
+    "query": "",
+    "type": "textbox"
+   },
+   {
+    "current": {
+     "text": "",
+     "value": ""
+    },
+    "label": "Number (as stored: masked/hashed per privacy mode)",
+    "name": "number",
+    "query": "",
+    "type": "textbox"
+   },
+   {
+    "current": {
+     "text": "",
+     "value": ""
+    },
+    "label": "SIP Call-ID or call_id",
+    "name": "sip_call_id",
+    "query": "",
+    "type": "textbox"
+   },
+   {
+    "current": {
+     "text": "0",
+     "value": "0"
+    },
+    "label": "Min duration s",
+    "name": "min_duration_s",
+    "query": "0",
+    "type": "textbox"
+   },
+   {
+    "current": {
+     "text": "__HOMER_PUBLIC_URL__",
+     "value": "__HOMER_PUBLIC_URL__"
+    },
+    "hide": 2,
+    "name": "homer_url",
+    "query": "__HOMER_PUBLIC_URL__",
+    "type": "constant"
+   },
+   {
+    "current": {
+     "text": "72 hours",
+     "value": "72 hours"
+    },
+    "hide": 2,
+    "name": "homer_retention",
+    "query": "72 hours",
+    "type": "constant"
+   }
+  ]
+ },
+ "time": {
+  "from": "now-6h",
+  "to": "now"
+ },
+ "timezone": "utc",
+ "title": "PBX Call search",
+ "uid": "pbx-call-search",
+ "version": 1
+}

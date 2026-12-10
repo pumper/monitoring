@@ -1,0 +1,172 @@
+{
+ "annotations": {
+  "list": [
+   {
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "monitoring-pg"
+    },
+    "enable": true,
+    "iconColor": "purple",
+    "name": "Test runs",
+    "target": {
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "SELECT extract(epoch from at)*1000 AS time, extract(epoch from end_at)*1000 AS timeend, title AS text, array_to_string(tags, ',') AS tags FROM alert_annotations WHERE $__timeFilter(at)"
+    }
+   }
+  ]
+ },
+ "description": "",
+ "editable": false,
+ "graphTooltip": 1,
+ "links": [
+  {
+   "asDropdown": true,
+   "tags": [
+    "pbx-monitoring"
+   ],
+   "title": "PBX Monitoring",
+   "type": "dashboards"
+  }
+ ],
+ "panels": [
+  {
+   "gridPos": {
+    "h": 3,
+    "w": 24,
+    "x": 0,
+    "y": 0
+   },
+   "id": 1,
+   "options": {
+    "content": "Register a run with `POST /api/v1/test-runs` (planned CPS profile, planned AHT). Offered CPS/AHT/Erlang are the **owner's planned values**, never measured. Use `monitoring-report capacity --run <id>` for the knee analysis. This project generates no traffic.",
+    "mode": "markdown"
+   },
+   "title": "Method",
+   "type": "text"
+  },
+  {
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "monitoring-pg"
+   },
+   "description": "",
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "filterable": true
+     },
+     "noValue": "no rows"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 6,
+    "w": 24,
+    "x": 0,
+    "y": 3
+   },
+   "id": 2,
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "monitoring-pg"
+     },
+     "editorMode": "code",
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "SELECT id, label, start_at, end_at, planned_cps, planned_aht_s, planned_erlang, notes FROM test_runs ORDER BY start_at DESC LIMIT 50",
+     "refId": "A"
+    }
+   ],
+   "title": "Test runs",
+   "type": "table"
+  },
+  {
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "monitoring-pg"
+   },
+   "description": "",
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "fillOpacity": 10,
+      "lineWidth": 1
+     },
+     "noValue": "not available",
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 10,
+    "w": 24,
+    "x": 0,
+    "y": 9
+   },
+   "id": 3,
+   "options": {
+    "legend": {
+     "calcs": [
+      "mean",
+      "max"
+     ],
+     "displayMode": "table",
+     "placement": "bottom"
+    }
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "monitoring-pg"
+     },
+     "editorMode": "code",
+     "format": "time_series",
+     "rawQuery": true,
+     "rawSql": "WITH run AS (SELECT * FROM test_runs WHERE id = (${run:sqlstring})::bigint)\nSELECT s.slot_start AS time,\n  (s.counters->>'seizures')::float/s.slot_len AS \"carried CPS out\",\n  (s.counters->>'bids')::float/s.slot_len AS \"CPS in\",\n  (s.counters->>'occ_bridged_s')::float/s.slot_len AS \"carried Erlang\",\n  100*(s.counters->>'blocked')::float/NULLIF((s.counters->>'eligible')::float,0) AS \"blocking %\",\n  100*(s.counters->>'seizures_answered')::float/NULLIF((s.counters->>'seizures')::float,0) AS \"ASR %\"\nFROM kpi_slots s, run\nWHERE s.slot_len=300 AND s.traffic_class='test_run' AND s.slot_start >= run.start_at AND s.slot_start < run.end_at\n  AND s.in_gateway='*' AND s.out_gateway='*' AND s.call_type='*' AND s.destination_group='*' ORDER BY 1",
+     "refId": "A"
+    }
+   ],
+   "title": "Carried vs time in run",
+   "type": "timeseries"
+  }
+ ],
+ "refresh": "1m",
+ "schemaVersion": 39,
+ "tags": [
+  "pbx-monitoring",
+  "capacity"
+ ],
+ "templating": {
+  "list": [
+   {
+    "current": {},
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "monitoring-pg"
+    },
+    "label": "Test run",
+    "name": "run",
+    "query": "SELECT id AS __value, label || ' (#' || id || ')' AS __text FROM test_runs ORDER BY start_at DESC",
+    "refresh": 1,
+    "type": "query"
+   }
+  ]
+ },
+ "time": {
+  "from": "now-6h",
+  "to": "now"
+ },
+ "timezone": "utc",
+ "title": "PBX Capacity (test runs)",
+ "uid": "pbx-capacity",
+ "version": 1
+}
