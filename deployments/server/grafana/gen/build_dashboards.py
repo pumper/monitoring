@@ -283,7 +283,7 @@ def cvar(name, value, hide=2):
     return {"name": name, "type": "constant", "query": value, "hide": hide, "current": {"text": value, "value": value}}
 search_vars = [tvar("gateway", "Gateway"), tvar("result", "Result class (2xx, 486, 6xx, ...)"), tvar("cause", "Hangup cause"),
                tvar("number", "Number (as stored: masked/hashed per privacy mode)"), tvar("sip_call_id", "SIP Call-ID or call_id"),
-               tvar("min_duration_s", "Min duration s", "0"), cvar("homer_url", "__HOMER_PUBLIC_URL__"), cvar("homer_retention", "72 hours")]
+               tvar("min_duration_s", "Min duration s", "0"), cvar("homer_url", "__HOMER_PUBLIC_URL__"), cvar("homer_retention", "__HOMER_RETENTION_HOURS__ hours")]
 p = [text("How to search", "Numbers are stored according to the privacy mode (full, masked or keyed hash). In *masked* mode type the masked form shown in results; the JSON API `GET /api/v1/calls?number=` applies the transformation for you. SIP is retained in HOMER for 72 h: older calls show *SIP not retained*.", 0, 0, h=3),
      table_sql("Calls", SEARCH_SQL, 0, 3, h=20, links=HOMER_LINK)]
 boards["search"] = dashboard("pbx-call-search", "PBX Call search", p, search_vars, ["calls"])
@@ -304,7 +304,7 @@ FROM calls WHERE call_id = ${call_id:sqlstring} AND media IS NOT NULL LIMIT 1"""
 p = [table_sql("Call", DETAIL_CALL, 0, 0, h=5, links=HOMER_LINK),
      table_sql("Legs", DETAIL_LEGS, 0, 5, h=8),
      table_sql("Media (E-model per direction; bypassed calls have no row)", DETAIL_MEDIA, 0, 13, h=4)]
-boards["detail"] = dashboard("pbx-call-detail", "PBX Call detail", p, [tvar("call_id", "call_id"), cvar("homer_url", "__HOMER_PUBLIC_URL__"), cvar("homer_retention", "72 hours")], ["calls"])
+boards["detail"] = dashboard("pbx-call-detail", "PBX Call detail", p, [tvar("call_id", "call_id"), cvar("homer_url", "__HOMER_PUBLIC_URL__"), cvar("homer_retention", "__HOMER_RETENTION_HOURS__ hours")], ["calls"])
 
 # ---------------- Capacity ----------------
 CAP_SQL = """WITH run AS (SELECT * FROM test_runs WHERE id = (${run:sqlstring})::bigint)

@@ -224,12 +224,12 @@
    },
    {
     "current": {
-     "text": "72 hours",
-     "value": "72 hours"
+     "text": "__HOMER_RETENTION_HOURS__ hours",
+     "value": "__HOMER_RETENTION_HOURS__ hours"
     },
     "hide": 2,
     "name": "homer_retention",
-    "query": "72 hours",
+    "query": "__HOMER_RETENTION_HOURS__ hours",
     "type": "constant"
    }
   ]

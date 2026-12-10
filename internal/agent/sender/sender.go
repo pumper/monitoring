@@ -283,10 +283,16 @@ func (s *Sender) post(ctx context.Context, batchID string, items []queue.Item, e
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	switch {
-	case resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusMultiStatus:
+	switch resp.StatusCode {
+	case http.StatusOK, http.StatusMultiStatus:
+		// A 2xx without a well-formed ingest response (empty body from a
+		// misbehaving proxy, truncated reply) is NOT a delivery: retry with
+		// the same batch_id; the server's replay window makes that safe.
 		var r event.IngestResponse
-		_ = json.Unmarshal(body, &r)
+		if err := json.Unmarshal(body, &r); err != nil || r.Status == "" ||
+			(r.Status != "duplicate_batch" && r.Accepted+r.Duplicate+r.Rejected != len(b.Events)) {
+			return fmt.Errorf("sender: status %d without a valid ingest response", resp.StatusCode)
+		}
 		s.Stats.Batches.Add(1)
 		s.Stats.Sent.Add(int64(r.Accepted + r.Duplicate))
 		s.Stats.Rejected.Add(int64(r.Rejected))
@@ -298,7 +304,7 @@ func (s *Sender) post(ctx context.Context, batchID string, items []queue.Item, e
 		}
 		s.Stats.LastSuccess.Store(time.Now().UnixNano())
 		return nil
-	case resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusRequestEntityTooLarge:
+	case http.StatusBadRequest, http.StatusRequestEntityTooLarge:
 		return permanentError{fmt.Sprintf("status %d", resp.StatusCode)}
 	default: // 401/403 (token may be rotated), 429, 5xx: retry
 		return fmt.Errorf("sender: status %d", resp.StatusCode)

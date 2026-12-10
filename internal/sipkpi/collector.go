@@ -74,7 +74,6 @@ type tx struct {
 	finalAt     time.Time
 	responses   map[int]int // code -> count (duplicates)
 	reqCount    int
-	ackSeen     bool
 }
 
 // Collector state. Ingest is safe for concurrent use.

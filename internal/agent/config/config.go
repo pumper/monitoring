@@ -213,9 +213,19 @@ func (c *Config) Validate() error {
 	}
 	if c.Heplify.StatsURL != "" {
 		hu, err := url.Parse(c.Heplify.StatsURL)
-		if err != nil || !(strings.HasPrefix(hu.Host, "127.0.0.1") || strings.HasPrefix(hu.Host, "localhost")) {
+		if err != nil || !isLoopbackHost(hu.Hostname()) {
 			errs = append(errs, errors.New("heplify.stats_url must be a local URL"))
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// isLoopbackHost accepts only an exact loopback host (a prefix check would let
+// "127.0.0.1.example.com" through).
+func isLoopbackHost(h string) bool {
+	if h == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(h)
+	return ip != nil && ip.IsLoopback()
 }

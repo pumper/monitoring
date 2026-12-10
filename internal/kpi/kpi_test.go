@@ -234,3 +234,37 @@ func TestTrafficClass(t *testing.T) {
 		t.Fatal(c)
 	}
 }
+
+// media.mos_threshold from the config drives the mos_below_threshold counter.
+func TestMOSThresholdFromConfig(t *testing.T) {
+	mos := 3.8
+	c := &Call{Start: time.Unix(0, 0).UTC(), Media: &CallMedia{WorstMOS: &mos}}
+	for th, want := range map[float64]float64{0: 0, 3.5: 0, 4.0: 1} {
+		s := NewSlot(Key{Start: c.Start, Len: 300})
+		s.MOSThreshold = th
+		s.AddCall(c)
+		if s.C["mos_below_threshold"] != want {
+			t.Errorf("threshold %v: below %v want %v", th, s.C["mos_below_threshold"], want)
+		}
+	}
+}
+
+// The shipped config/kpi.yaml and the code defaults agree on cause_to_sip,
+// so a deployment without the file classifies exactly like one with it.
+func TestCauseToSIPDefaultsMatchShippedConfig(t *testing.T) {
+	f, err := LoadConfig("../../config/kpi.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := DefaultConfig()
+	for k, v := range f.CauseToSIP {
+		if d.CauseToSIP[k] != v {
+			t.Errorf("%s: kpi.yaml %d, default %d", k, v, d.CauseToSIP[k])
+		}
+	}
+	for k, v := range d.CauseToSIP {
+		if f.CauseToSIP[k] != v {
+			t.Errorf("%s: default %d, kpi.yaml %d", k, v, f.CauseToSIP[k])
+		}
+	}
+}

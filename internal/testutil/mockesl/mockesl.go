@@ -19,7 +19,7 @@ type Server struct {
 	Password  string
 	mu        sync.Mutex
 	commands  []string
-	conns     []net.Conn
+	conns     []*lockedWriter // subscribed clients only (after "event ...")
 	APIReply  func(cmd string) string
 	SlowWrite time.Duration
 	wg        sync.WaitGroup
@@ -58,7 +58,7 @@ func (s *Server) Close() {
 func (s *Server) DropAll() {
 	s.mu.Lock()
 	for _, c := range s.conns {
-		c.Close()
+		c.c.Close()
 	}
 	s.conns = nil
 	s.mu.Unlock()
@@ -71,17 +71,24 @@ func (s *Server) accept() {
 		if err != nil {
 			return
 		}
-		s.mu.Lock()
-		s.conns = append(s.conns, c)
-		s.mu.Unlock()
 		s.wg.Add(1)
 		go func() { defer s.wg.Done(); s.serve(c) }()
 	}
 }
 
 func (s *Server) serve(c net.Conn) {
-	defer c.Close()
 	w := &lockedWriter{c: c}
+	defer func() {
+		c.Close()
+		s.mu.Lock()
+		for i, x := range s.conns {
+			if x == w {
+				s.conns = append(s.conns[:i], s.conns[i+1:]...)
+				break
+			}
+		}
+		s.mu.Unlock()
+	}()
 	w.write("Content-Type: auth/request\n\n")
 	br := bufio.NewReader(c)
 	for {
@@ -102,6 +109,16 @@ func (s *Server) serve(c net.Conn) {
 			}
 		case strings.HasPrefix(cmd, "event "):
 			w.write("Content-Type: command/reply\nReply-Text: +OK event listener enabled plain\n\n")
+			// Like FreeSWITCH, events flow only after the subscription.
+			s.mu.Lock()
+			registered := false
+			for _, x := range s.conns {
+				registered = registered || x == w
+			}
+			if !registered {
+				s.conns = append(s.conns, w)
+			}
+			s.mu.Unlock()
 		case strings.HasPrefix(cmd, "api "):
 			body := "-ERR no reply\n"
 			if s.APIReply != nil {
@@ -137,6 +154,16 @@ type lockedWriter struct {
 	c  net.Conn
 }
 
+// writeBytes writes a whole frame under the lock, so frames never interleave
+// with command replies.
+func (w *lockedWriter) writeBytes(b []byte, timeout time.Duration) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	_ = w.c.SetWriteDeadline(time.Now().Add(timeout))
+	_, err := w.c.Write(b)
+	return err
+}
+
 func (w *lockedWriter) write(s string) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -165,12 +192,11 @@ func EncodeEvent(h map[string]string) []byte {
 func (s *Server) Broadcast(h map[string]string) int {
 	frame := EncodeEvent(h)
 	s.mu.Lock()
-	conns := append([]net.Conn(nil), s.conns...)
+	conns := append([]*lockedWriter(nil), s.conns...)
 	s.mu.Unlock()
 	n := 0
 	for _, c := range conns {
-		_ = c.SetWriteDeadline(time.Now().Add(5 * time.Second))
-		if _, err := c.Write(frame); err == nil {
+		if c.writeBytes(frame, 5*time.Second) == nil {
 			n++
 		}
 	}
@@ -180,11 +206,10 @@ func (s *Server) Broadcast(h map[string]string) int {
 // BroadcastRaw writes pre-encoded bytes.
 func (s *Server) BroadcastRaw(b []byte) {
 	s.mu.Lock()
-	conns := append([]net.Conn(nil), s.conns...)
+	conns := append([]*lockedWriter(nil), s.conns...)
 	s.mu.Unlock()
 	for _, c := range conns {
-		_ = c.SetWriteDeadline(time.Now().Add(10 * time.Second))
-		_, _ = c.Write(b)
+		_ = c.writeBytes(b, 10*time.Second)
 	}
 }
 

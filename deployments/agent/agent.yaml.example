@@ -39,7 +39,7 @@ host:
     - {name: heplify, comm: "^heplify$"}
     - {name: monitoring-agent, comm: "^monitoring-agen"}
     # PBX containers on the same host can be grouped by cgroup path, e.g.:
-    # - {name: pbx-api, cgroup: "docker-[0-9a-f]+\\.scope"}
+    # - {name: pbx-app-containers, cgroup: "docker-[0-9a-f]+\\.scope"}
 
 test_traffic_vars: [relay_call]     # channel variables that mark test traffic
 

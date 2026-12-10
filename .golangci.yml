@@ -1,0 +1,25 @@
+version: "2"
+linters:
+  default: standard
+  settings:
+    errcheck:
+      # Close/Flush/print errors on already-handled paths and best-effort
+      # cleanup are not actionable; everything else must be checked.
+      exclude-functions:
+        - (io.Closer).Close
+        - (net.Conn).Close
+        - (net.Conn).SetDeadline
+        - (net.Listener).Close
+        - (net.PacketConn).Close
+        - (*os.File).Close
+        - (*compress/gzip.Writer).Close
+        - (*compress/gzip.Reader).Close
+        - (*github.com/nats-io/nats.go.Conn).Drain
+        - fmt.Fprintf
+        - fmt.Fprintln
+        - fmt.Fprint
+  exclusions:
+    rules:
+      # Test cleanup (docker rm, chmod of fixtures, background servers) is best effort.
+      - path: (_test\.go|internal/testutil/)
+        linters: [errcheck]

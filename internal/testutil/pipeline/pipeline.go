@@ -52,6 +52,8 @@ type Env struct {
 	Node     string
 	ingestUp sync.Mutex
 	down     bool
+	hang     bool
+	unhang   chan struct{}
 	cancel   context.CancelFunc
 	wg       sync.WaitGroup
 	procCtx  context.Context
@@ -97,8 +99,17 @@ func Start(t testing.TB, o Options) *Env {
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/ingest/events", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		e.ingestUp.Lock()
-		d := e.down
+		d, h, rel := e.down, e.hang, e.unhang
 		e.ingestUp.Unlock()
+		if h {
+			// Accept the connection and never answer (blackholed server)
+			// until the client gives up or the hang is lifted.
+			select {
+			case <-r.Context().Done():
+			case <-rel:
+			}
+			panic(http.ErrAbortHandler) // drop the connection, never a response
+		}
 		if d {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
@@ -196,6 +207,20 @@ func (e *Env) SetIngestDown(d bool) {
 	e.ingestUp.Unlock()
 }
 
+// SetIngestHang makes the server accept requests and never answer them,
+// until the client gives up (blackholed server, TCP accepted).
+func (e *Env) SetIngestHang(h bool) {
+	e.ingestUp.Lock()
+	defer e.ingestUp.Unlock()
+	if h && !e.hang {
+		e.unhang = make(chan struct{})
+	}
+	if !h && e.hang {
+		close(e.unhang)
+	}
+	e.hang = h
+}
+
 // Stop tears everything down.
 func (e *Env) Stop() {
 	if e.cancel == nil {
@@ -210,6 +235,8 @@ func (e *Env) Stop() {
 		e.ESL.Close()
 	}
 	if e.Ingest != nil {
+		e.SetIngestHang(false)
+		e.Ingest.CloseClientConnections()
 		e.Ingest.Close()
 	}
 	if e.NC != nil {

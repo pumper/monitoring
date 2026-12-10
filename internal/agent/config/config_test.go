@@ -65,3 +65,12 @@ func TestSecretFilePermissions(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+func TestHeplifyStatsURLMustBeLoopback(t *testing.T) {
+	for host, ok := range map[string]bool{"127.0.0.1:9096": true, "localhost:9096": true, "[::1]:9096": true,
+		"127.0.0.1.evil.example:9096": false, "localhost.evil.example": false, "10.0.0.5:9096": false} {
+		if got := isLoopbackHost(strings.Split(strings.TrimPrefix(strings.TrimSuffix(host, ":9096"), "["), "]")[0]); got != ok {
+			t.Errorf("%s: loopback %v want %v", host, got, ok)
+		}
+	}
+}

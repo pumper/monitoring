@@ -20,6 +20,7 @@ import (
 type fakeServer struct {
 	mu       sync.Mutex
 	failNext atomic.Int32
+	emptyOK  atomic.Int32 // answer 200 with an empty body this many times
 	status   atomic.Int32
 	batches  map[string][]string // batch id -> event ids
 	events   map[string]int
@@ -36,6 +37,11 @@ func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if f.failNext.Load() > 0 {
 		f.failNext.Add(-1)
 		w.WriteHeader(503)
+		return
+	}
+	if f.emptyOK.Load() > 0 {
+		f.emptyOK.Add(-1)
+		w.WriteHeader(200)
 		return
 	}
 	if s := f.status.Load(); s != 200 {
@@ -150,6 +156,32 @@ func TestServerDownKeepsEventsQueued(t *testing.T) {
 	s.Run(ctx2)
 	if f.count() != 100 {
 		t.Fatalf("delivered %d", f.count())
+	}
+}
+
+// A 200 without a valid ingest response is not a delivery (it used to be
+// counted as sent, which silently lost the batch).
+func TestEmpty200IsRetried(t *testing.T) {
+	f := newFake()
+	f.emptyOK.Store(3)
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	q := queue.New(1000, 1<<30)
+	s, _ := New(Config{URL: srv.URL, NodeID: "n", BatchSize: 50, FlushInterval: 10 * time.Millisecond, InsecureHTTP: true,
+		MaxRetries: 5, BackoffBase: time.Millisecond, BackoffMax: 2 * time.Millisecond}, q, slog.New(slog.DiscardHandler))
+	for i := 0; i < 50; i++ {
+		q.Push(mk("CHANNEL_HANGUP_COMPLETE", i), 10)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		for f.count() < 50 {
+			time.Sleep(5 * time.Millisecond)
+		}
+		cancel()
+	}()
+	s.Run(ctx)
+	if f.count() != 50 || s.Stats.TransportErrors.Load() < 3 {
+		t.Fatalf("delivered %d, transport errors %d", f.count(), s.Stats.TransportErrors.Load())
 	}
 }
 

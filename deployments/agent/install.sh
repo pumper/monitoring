@@ -17,6 +17,7 @@ install -d -m 0750 -o root -g monitoring-agent /etc/monitoring-agent
 [ -f /etc/monitoring-agent/agent.env ] || install -m 0600 -o root -g root agent.env.example /etc/monitoring-agent/agent.env
 chmod 0600 /etc/monitoring-agent/agent.env
 install -m 0644 monitoring-agent.service /etc/systemd/system/monitoring-agent.service
+if [ -d docs ]; then install -d -m 0755 /usr/share/doc/monitoring-agent && install -m 0644 docs/*.md /usr/share/doc/monitoring-agent/; fi
 systemctl daemon-reload
 echo "installed. Edit /etc/monitoring-agent/agent.yaml and agent.env, then:"
 echo "  set -a; . /etc/monitoring-agent/agent.env; set +a; /usr/local/bin/monitoring-agent -config /etc/monitoring-agent/agent.yaml -check-config"

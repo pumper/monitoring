@@ -42,6 +42,9 @@ func (a *Aggregator) slot(k Key) *Slot {
 	s := a.Slots[k]
 	if s == nil {
 		s = NewSlot(k)
+		if a.cfg != nil {
+			s.MOSThreshold = a.cfg.Media.MOSThreshold
+		}
 		a.Slots[k] = s
 	}
 	return s

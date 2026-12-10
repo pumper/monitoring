@@ -20,15 +20,14 @@ import (
 // AHT known, outcome mix known, every call holds 200 s so most calls cross a
 // 5-minute boundary.
 type scenario struct {
-	start    time.Time
-	cps      int
-	seconds  int
-	hold     time.Duration
-	ring     time.Duration
-	dcreate  time.Duration
-	srd      time.Duration
-	mix      []synth.Outcome // round-robin
-	testRuns []kpi.TestRun
+	start   time.Time
+	cps     int
+	seconds int
+	hold    time.Duration
+	ring    time.Duration
+	dcreate time.Duration
+	srd     time.Duration
+	mix     []synth.Outcome // round-robin
 }
 
 type expect struct {

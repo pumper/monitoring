@@ -1,0 +1,15 @@
+# Thresholds for `monitoring-report capacity --run <id> --thresholds config/capacity-thresholds.yaml`.
+# These are the built-in defaults; tune per installation. Unknown keys are refused.
+follow_ratio: 0.95        # carried CPS in / planned offered CPS below this = not following
+blocking_max_pct: 1       # internal blocking
+failure_max_pct: 2        # 408/500/503/504 share of outbound INVITEs
+failure_rise_pts: 1       # ... or rise over the baseline points
+p99_jump_factor: 2        # D_Create / SRD P99 above factor x baseline ...
+p99_floor_ms: 50          # ... and above this floor
+d_create_p99_max_ms: 500  # absolute limits for signaling capacity
+srd_p99_max_ms: 3000
+loss_max_pct: 1           # media limits
+mos_p05_min: 3.8
+asr_drop_pts: 10          # ASR drop under baseline
+baseline_points: 1        # lowest-load points used as the baseline
+min_seizures: 20          # ratios ignored below this many seizures per point

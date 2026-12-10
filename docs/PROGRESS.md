@@ -204,3 +204,64 @@ Regression: TestAccuracy, TestAccuracyTestTraffic, TestMigrationsAndPartitions, 
 Limits stated in the report itself: jitter is not aggregated per slot in Phase 1
 (media capacity uses loss and MOS P05); retransmission rate lives in sip-kpi's
 Prometheus metrics, not kpi_slots. Gate: **PASSED**.
+
+## M6 - isolation tests A1, A3, A5; runbooks; documentation
+
+Built: `tests/acceptance/a1_test.go`, `a3_test.go`, `a5_test.go`; pipeline
+harness "blackhole" mode (TCP accepted, never answered); manual runbooks
+`docs/runbooks/acceptance-R1..R5.md` (procedures, measurement commands, EMPTY
+result templates) and `acceptance-automated.md`; 14 alert runbooks matching
+every `runbook_url`; README and the full docs set; `.golangci.yml`;
+`config/capacity-thresholds.yaml`.
+
+Gate (executed 2026-12-10):
+```
+A1 (MONITORING_INTEGRATION=1 go test -run TestA1 ./tests/acceptance/)                         PASS (73.7s)
+  503 for 10s, 5000 events (714 HANGUP_COMPLETE): queue 2500, errors 142, retries 109, drops none
+  blackhole for 12s, 6000 events (856 HANGUP_COMPLETE): queue 8500; after recovery all 11000 persisted
+  503 for 40s at 1000/s into a 20,000-event / 16 MiB queue: depth 15420, bytes 16610401 (<= limits),
+    dropped 22080 (PROGRESS 5664, BRIDGE/UNBRIDGE/PROGRESS_MEDIA 2831-2832 each, ...; HANGUP_COMPLETE 0),
+    reader drops 0, feeder never slowed, heap growth 5.3 MiB;
+    recovery: persisted 17920 + dropped 22080 = emitted 40000, gap records total 22080 (= drops)
+A3 (real compose stack, project montest; agent in-process on mock ESL at ~440 events/s)       PASS (354.7s)
+  stopped 20s each, then started: nats, postgres, homer-db, grafana, homer-app, heplify-server,
+  prometheus, processor, ingestion. Every phase: agent connected, reader drops 0, drops 0;
+  service healthy 0.2-15.6s after start; all emitted events persisted 0.3-1.7s after that
+  (119392 events in total); 8972 of 9184 calls finalized at the end (the rest inside the settle window);
+  agent never restarted; no manual repair.
+A5 (go test -run TestA5 ./tests/acceptance/, PBX_REPO_DIR set)                                PASS
+  go.mod/dep graph: no PBX module, no replace; 141 files scanned, no reference to PBX services,
+  networks, volumes or databases; ESL allowlist refuses reloadxml/originate/uuid_kill/fsctl/bgapi/...
+  scripts/check-pbx-untouched.sh check:
+  OK: PBX repository unchanged (/home/mohsen/hosted-pbx-saas, HEAD f1f53b6846a078cc78ad467525c855de2e552ca0)
+make fmt vet build lint                -> clean; golangci-lint v2.6.2: 0 issues
+go test -race -count=1 ./...           -> ok (all packages)
+make promtool                          -> SUCCESS; make compose-config -> OK
+grafana provisioning check, capacity report test, accuracy, HEP flow -> PASS (M5 run, re-run after the M6 fixes)
+```
+Bugs found and fixed by this gate:
+- the agent counted an HTTP 200 without a valid ingest response as delivered
+  (a misbehaving proxy could silently lose a batch); it now retries with the
+  same batch_id (unit test `TestEmpty200IsRetried`);
+- `heplify.stats_url` "must be local" was a prefix check (`127.0.0.1.evil.example`
+  passed); now an exact loopback host;
+- A2 heap check measured garbage, not retained memory (failed ~1 in 4 runs);
+- `media.mos_threshold`, `cause_to_sip` defaults, the `capacity_knee` section and
+  the HOMER retention in Grafana were inconsistent between config and code
+  (found while writing the docs); all aligned, with tests where possible.
+
+Flake found and fixed: `TestAgentEndToEndWithMockESL` failed once in the full
+race run; a stress run (`-race -count=40 -cpu 1,2,8`) reproduced it 8 of 120
+times. Cause was the MOCK ESL, not the agent: it broadcast events to a client
+before that client had subscribed (real FreeSWITCH sends events only after
+`event plain ...`), and wrote event frames without the per-connection lock used
+for command replies, so a frame could interleave with a reply. Fixed in
+`internal/testutil/mockesl`; the same stress run then gave 0 of 120 failures.
+After the fix: unit race suite ok, integration/accuracy/grafana ok, A1 PASS
+(the phase-3 accounting now waits for asynchronous persistence; it had raced
+once), A5 PASS, A4 re-run at 30 s/30 s: 4000 events/s with 0 drops; 30 s outage
+at 2000/s, 60000 events queued, 0 drops, recovered in 11.08 s.
+
+Manual tests R1-R5 were NOT run: they need a FreeSWITCH test instance with
+owner-provided traffic, which was not available (only the live dev
+FreeSWITCH, used read-only). Gate: **PASSED** for everything automated.

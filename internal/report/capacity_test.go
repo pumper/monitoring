@@ -139,3 +139,14 @@ func TestLoadThresholdsRejectsUnknown(t *testing.T) {
 }
 
 func writeFile(p, s string) error { return os.WriteFile(p, []byte(s), 0o600) }
+
+// The shipped thresholds file documents exactly the built-in defaults.
+func TestShippedThresholdsEqualDefaults(t *testing.T) {
+	th, err := LoadThresholds("../../config/capacity-thresholds.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if th != DefaultThresholds() {
+		t.Fatalf("config/capacity-thresholds.yaml %+v != defaults %+v", th, DefaultThresholds())
+	}
+}

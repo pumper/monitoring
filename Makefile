@@ -6,7 +6,7 @@ PROM_IMAGE  ?= prom/prometheus:v3.5.0
 BINS        := monitoring-agent ingestion processor sip-kpi monitoring-report
 GOLANGCI    ?= go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.6.2
 
-.PHONY: all build test race vet fmt lint promtool compose-config ci check-pbx dist accuracy throughput images rename-module
+.PHONY: all build test race vet fmt lint promtool compose-config ci check-pbx dist accuracy throughput acceptance integration images rename-module
 
 all: build
 
@@ -40,13 +40,18 @@ compose-config:
 
 # Integration tests that need docker (postgres, nats, homer).
 integration:
-	MONITORING_INTEGRATION=1 go test -count=1 -tags integration ./tests/integration/...
+	MONITORING_INTEGRATION=1 go test -count=1 ./tests/integration/... ./deployments/server/grafana/...
 
 accuracy:
-	go test -count=1 ./tests/accuracy/...
+	MONITORING_INTEGRATION=1 go test -count=1 -v ./tests/accuracy/...
 
 throughput:
-	go test -count=1 -run 'TestA4' -v ./tests/acceptance/...
+	MONITORING_INTEGRATION=1 go test -count=1 -run 'TestA4' -v ./tests/acceptance/...
+
+# A1 (server unavailable), A4, A5 in-process; A3 runs only when A3_* points at a
+# running compose stack (docs/runbooks/acceptance-automated.md).
+acceptance:
+	MONITORING_INTEGRATION=1 go test -count=1 -v -timeout 60m ./tests/acceptance/...
 
 check-pbx:
 	scripts/check-pbx-untouched.sh check

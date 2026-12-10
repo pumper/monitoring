@@ -54,8 +54,8 @@ type Thresholds struct {
 // DefaultThresholds are starting values; tune them per installation.
 func DefaultThresholds() Thresholds {
 	return Thresholds{FollowRatio: 0.95, BlockingMaxPct: 1, FailureMaxPct: 2, FailureRisePts: 1,
-		P99JumpFactor: 2, P99FloorMs: 50, DCreateP99MaxMs: 200, SRDP99MaxMs: 3000,
-		LossMaxPct: 1, MOSMin: 3.6, ASRDropPts: 10, BaselinePoints: 1, MinSeizures: 20}
+		P99JumpFactor: 2, P99FloorMs: 50, DCreateP99MaxMs: 500, SRDP99MaxMs: 3000,
+		LossMaxPct: 1, MOSMin: 3.8, ASRDropPts: 10, BaselinePoints: 1, MinSeizures: 20}
 }
 
 // LoadThresholds reads a YAML file over the defaults (unknown keys refused).

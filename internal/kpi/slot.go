@@ -26,6 +26,8 @@ type Slot struct {
 	M   map[string]map[string]int64 // categorical maps
 	// Per-second counts of call starts (for peak CPS): index = second in slot.
 	CPSIn, CPSOut []int32
+	// MOSThreshold for the mos_below_threshold counter (config media.mos_threshold; 3.5 when zero).
+	MOSThreshold float64
 }
 
 // Histogram names and their bounds.
@@ -189,7 +191,11 @@ func (s *Slot) AddCall(c *Call) {
 		}
 		if c.Media.WorstMOS != nil {
 			s.obs("mos", c.Media.WorstMOS, 1)
-			if *c.Media.WorstMOS < 3.5 {
+			th := s.MOSThreshold
+			if th == 0 {
+				th = 3.5
+			}
+			if *c.Media.WorstMOS < th {
 				s.C["mos_below_threshold"]++
 			}
 			s.C["mos_calls"]++

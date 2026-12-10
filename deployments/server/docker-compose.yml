@@ -45,6 +45,7 @@ secrets:
   alert_webhook_url: {file: ./secrets/alert_webhook_url}
   hep_tls_cert: {file: ./secrets/hep_tls.crt}
   hep_tls_key: {file: ./secrets/hep_tls.key}
+  number_hash_key: {file: ./secrets/number_hash_key}
 
 services:
   # ---------------- edge ----------------
@@ -120,6 +121,7 @@ services:
       API_DATABASE_URL_FILE: /run/secrets/api_dsn
       API_TOKENS_FILE: /run/secrets/api_tokens
       HOMER_PUBLIC_URL: https://homer.${MONITORING_DOMAIN}
+      HOMER_RETENTION_HOURS: ${HOMER_RETENTION_HOURS:-72}
       HOMER_RETENTION: ${HOMER_RETENTION_HOURS:-72}h
       PRIVACY_MODE: ${PRIVACY_MODE:-masked}
     secrets: [ingest_tokens, api_dsn, api_tokens]
@@ -144,7 +146,7 @@ services:
       METRICS_ADDR: ":9102"
       RETENTION_RAW_EVENTS: 72h
       RETENTION_LEGS: 2160h
-    secrets: [monitoring_dsn]
+    secrets: [monitoring_dsn, number_hash_key]
     volumes: [../../config/kpi.yaml:/etc/monitoring/kpi.yaml:ro]
     networks: [backend, metrics]
     depends_on:
@@ -327,6 +329,7 @@ services:
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       GRAFANA_RO_PASSWORD_FILE: /run/secrets/grafana_ro_password
       HOMER_PUBLIC_URL: https://homer.${MONITORING_DOMAIN}
+      HOMER_RETENTION_HOURS: ${HOMER_RETENTION_HOURS:-72}
     secrets: [grafana_admin_password, grafana_ro_password]
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro

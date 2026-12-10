@@ -22,7 +22,7 @@ trunks:
 ner:
   answer: [200]
   user_busy: [486, 600]
-  ring_no_answer: [480, 408]    # 408 only when the callee was alerted; see docs
+  ring_no_answer: [480, 408]    # 408 always counts as ring-no-answer here (alerting is not checked)
   terminal_reject: [403, 404, 484, 485, 603, 604, 410]
 # Hangup causes used when no SIP code is available (A-leg only calls, etc.)
 cause_to_sip:
@@ -61,7 +61,7 @@ blocking:
     pbx_rejection: [CALL_REJECTED, FACILITY_REJECTED, INCOMING_CALL_BARRED, BEARERCAPABILITY_NOTAUTH, USER_BUSY]
 
 # Response classes reported separately (others fall into "<n>xx").
-response_classes: ["2xx", "3xx", "401/407", "403", "404", "408", "480", "486", "487", "500", "503", "504", "6xx"]
+# Response classes are fixed in code (kpi.ResponseClass); see docs/kpi-catalog.md.
 
 destination_groups:
   file: ""                      # optional CSV "prefix,group"; empty = no groups
@@ -75,15 +75,7 @@ media:
     PCMA: 25.1
     PCMU: 25.1
 
-capacity_knee:
-  carried_ratio_min: 0.95       # carried CPS / offered CPS
-  blocking_pct_max: 1.0
-  p99_dcreate_ms_max: 500
-  p99_srd_ms_max: 3000
-  fail_5xx_pct_max: 2.0
-  timeout_pct_max: 1.0
-  rtp_loss_pct_max: 1.0
-  mos_min: 3.8
+# Capacity-knee thresholds: monitoring-report capacity --thresholds <file> (docs/test-traffic.md).
 
 privacy:
   mode: masked                  # full | masked | hash

@@ -18,8 +18,6 @@ jobs:
         run: make build
       - name: race tests (unit, mock ESL, synthesizer, fixtures)
         run: make race
-      - name: accuracy tests
-        run: make accuracy
       - name: golangci-lint
         run: make lint
       - name: independence check (A5)
@@ -33,8 +31,10 @@ jobs:
           go-version-file: go.mod
       - name: integration (postgres, nats, homer stack via docker)
         run: make integration
-      - name: acceptance A1 A3 A4
-        run: MONITORING_INTEGRATION=1 go test -count=1 -v ./tests/acceptance/...
+      - name: accuracy tests (full pipeline)
+        run: make accuracy
+      - name: acceptance A1 A4 A5 (A3 needs a running stack; see docs/runbooks/acceptance-automated.md)
+        run: make acceptance
   config:
     runs-on: ubuntu-latest
     steps:

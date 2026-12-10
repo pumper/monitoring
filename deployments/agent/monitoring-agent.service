@@ -1,6 +1,6 @@
 [Unit]
 Description=PBX monitoring agent (read-only FreeSWITCH ESL reader)
-Documentation=file:///usr/share/doc/monitoring-agent/agent-install.md
+Documentation=file:///usr/share/doc/monitoring-agent/install.md
 After=network-online.target
 Wants=network-online.target
 

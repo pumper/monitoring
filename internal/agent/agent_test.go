@@ -110,11 +110,13 @@ func TestAgentEndToEndWithMockESL(t *testing.T) {
 	g := synth.NewGen(7)
 	start := time.Now().Add(-time.Minute)
 	n := 0
+	want := map[string]int{}
 	for i := 0; i < 20; i++ {
 		for _, e := range g.Events(&synth.Call{Start: start.Add(time.Duration(i) * time.Second), DCreate: 20 * time.Millisecond,
 			SRD: time.Second, RingTime: 2 * time.Second, Hold: 5 * time.Second, Outcome: synth.Answered, Destination: "0912", OutGateway: "gw1",
 			RTPInPackets: 250, RTPOutPackets: 250}) {
 			esl.Broadcast(e.Headers)
+			want[e.Headers["Event-Name"]]++
 			n++
 		}
 	}
@@ -139,7 +141,7 @@ func TestAgentEndToEndWithMockESL(t *testing.T) {
 		}
 	}
 	if total != n {
-		t.Fatalf("lifecycle delivered %d of %d", total, n)
+		t.Fatalf("lifecycle delivered %d of %d: got %v want %v; status %+v", total, n, col.byType(), want, a.StatusSnapshot())
 	}
 }
 
@@ -189,8 +191,12 @@ func TestA2QueueOverflow(t *testing.T) {
 	if st.QueueDepth > cfg.Queue.MaxEvents || st.QueueBytes > cfg.Queue.MaxBytes {
 		t.Fatalf("queue not bounded: %d events %d bytes", st.QueueDepth, st.QueueBytes)
 	}
+	// Retained memory, not garbage: collect first. frames (the 11 MiB input)
+	// is still live, so it does not count as growth.
+	runtime.GC()
 	var m1 runtime.MemStats
 	runtime.ReadMemStats(&m1)
+	runtime.KeepAlive(frames)
 	if m1.HeapAlloc > m0.HeapAlloc+64<<20 {
 		t.Fatalf("heap grew by %d MiB", (m1.HeapAlloc-m0.HeapAlloc)>>20)
 	}

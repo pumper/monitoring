@@ -15,9 +15,13 @@ esac
 case "$url" in
   *\'*|*\\*|*\"*|*'|'*) echo "grafana-entrypoint: HOMER_PUBLIC_URL contains forbidden characters" >&2; exit 1 ;;
 esac
+hours="${HOMER_RETENTION_HOURS:-72}"
+case "$hours" in
+  ''|*[!0-9]*) echo "grafana-entrypoint: HOMER_RETENTION_HOURS must be a whole number" >&2; exit 1 ;;
+esac
 mkdir -p "$dst"
 rm -f "$dst"/*.json
 for f in "$src"/*.json; do
-  sed "s|__HOMER_PUBLIC_URL__|${url%/}|g" "$f" > "$dst/$(basename "$f")"
+  sed -e "s|__HOMER_PUBLIC_URL__|${url%/}|g" -e "s|__HOMER_RETENTION_HOURS__|${hours}|g" "$f" > "$dst/$(basename "$f")"
 done
 exec /run.sh "$@"

@@ -42,7 +42,6 @@ type Config struct {
 		NotEligibleCauses []string            `yaml:"not_eligible_causes"`
 		Reasons           map[string][]string `yaml:"reasons"`
 	} `yaml:"blocking"`
-	ResponseClasses   []string `yaml:"response_classes"`
 	DestinationGroups struct {
 		File      string            `yaml:"file"`
 		MaxGroups int               `yaml:"max_groups"`
@@ -53,8 +52,7 @@ type Config struct {
 		AssumedOneWayDelayMs float64            `yaml:"assumed_one_way_delay_ms"`
 		Bpl                  map[string]float64 `yaml:"bpl"`
 	} `yaml:"media"`
-	CapacityKnee KneeThresholds `yaml:"capacity_knee"`
-	Privacy      struct {
+	Privacy struct {
 		Mode        string `yaml:"mode"`
 		KeepPrefix  int    `yaml:"mask_keep_prefix"`
 		KeepSuffix  int    `yaml:"mask_keep_suffix"`
@@ -66,18 +64,6 @@ type Config struct {
 	blockCause map[string]string
 	notElig    map[string]bool
 	prefixes   []prefixGroup
-}
-
-// KneeThresholds for capacity-knee detection.
-type KneeThresholds struct {
-	CarriedRatioMin float64 `yaml:"carried_ratio_min"`
-	BlockingPctMax  float64 `yaml:"blocking_pct_max"`
-	P99DCreateMsMax float64 `yaml:"p99_dcreate_ms_max"`
-	P99SRDMsMax     float64 `yaml:"p99_srd_ms_max"`
-	Fail5xxPctMax   float64 `yaml:"fail_5xx_pct_max"`
-	TimeoutPctMax   float64 `yaml:"timeout_pct_max"`
-	RTPLossPctMax   float64 `yaml:"rtp_loss_pct_max"`
-	MOSMin          float64 `yaml:"mos_min"`
 }
 
 type peer struct {
@@ -168,7 +154,8 @@ func (c *Config) init() error {
 			"CALL_REJECTED": 603, "UNALLOCATED_NUMBER": 404, "NO_ROUTE_DESTINATION": 404, "INVALID_NUMBER_FORMAT": 484,
 			"NORMAL_TEMPORARY_FAILURE": 503, "SWITCH_CONGESTION": 503, "NORMAL_CIRCUIT_CONGESTION": 503,
 			"DESTINATION_OUT_OF_ORDER": 502, "RECOVERY_ON_TIMER_EXPIRE": 408, "ORIGINATOR_CANCEL": 487,
-			"SUBSCRIBER_ABSENT": 480, "EXCHANGE_ROUTING_ERROR": 483, "SERVICE_UNAVAILABLE": 503, "NETWORK_OUT_OF_ORDER": 500}
+			"SUBSCRIBER_ABSENT": 480, "EXCHANGE_ROUTING_ERROR": 483, "SERVICE_UNAVAILABLE": 503, "NETWORK_OUT_OF_ORDER": 500,
+			"MANDATORY_IE_MISSING": 400, "INCOMPATIBLE_DESTINATION": 488, "BEARERCAPABILITY_NOTAVAIL": 488, "INTERWORKING": 500}
 	}
 	if c.Blocking.NotEligibleCauses == nil {
 		c.Blocking.NotEligibleCauses = []string{"ORIGINATOR_CANCEL", "NORMAL_CLEARING"}
@@ -211,10 +198,6 @@ func (c *Config) init() error {
 	sort.Slice(c.prefixes, func(i, j int) bool { return len(c.prefixes[i].prefix) > len(c.prefixes[j].prefix) })
 	if c.Media.MOSThreshold == 0 {
 		c.Media.MOSThreshold = 3.5
-	}
-	if c.CapacityKnee.CarriedRatioMin == 0 {
-		c.CapacityKnee = KneeThresholds{CarriedRatioMin: 0.95, BlockingPctMax: 1, P99DCreateMsMax: 500, P99SRDMsMax: 3000,
-			Fail5xxPctMax: 2, TimeoutPctMax: 1, RTPLossPctMax: 1, MOSMin: 3.8}
 	}
 	switch c.Privacy.Mode {
 	case "":
