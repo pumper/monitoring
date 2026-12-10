@@ -21,3 +21,32 @@ $ grep -c '^| F[1-8] ' docs/VERIFICATION.md   -> 8
 $ gofmt -l . ; go vet ./... ; go build ./...   -> clean
 ```
 Gate: **PASSED**. Core assumptions were corrected (see "Wrong or imprecise claims") but none makes the design unsafe or impossible: the second HEP destination comes from heplify (not heplify-server), 72 h retention needs an hourly pruning job, discarded methods are counted by sip-kpi. No license problem (AGPL components used unmodified over the network). No STOP condition.
+
+## M1 - agent
+
+Built: `internal/esl` (purpose-built ESL client with read deadlines and a
+read-only command allowlist), `internal/normalize` (envelope, deterministic
+event_id, identity rules, whitelist, size cap, test_traffic), `internal/agent/queue`
+(byte+count bounded priority queue, gap records that are never dropped),
+`internal/agent/sender` (gzip batches, in-flight limit, retry with jittered
+backoff, same ids on retry), `internal/agent/hostmetrics` (procfs/sysfs),
+`internal/agent/fsstatus` (status / sofia xmlstatus parsers),
+`internal/agent` (wiring, agent_status, fs_status, heplify drop probe,
+127.0.0.1 health endpoint), systemd unit, install/uninstall/package scripts.
+
+Gate (executed 2026-12-10):
+```
+$ gofmt -l .                       -> (empty)
+$ go vet ./...                     -> ok
+$ go build ./...                   -> ok
+$ go test -race -count=1 ./...     -> ok for all 9 packages with tests
+$ systemd-analyze verify deployments/agent/monitoring-agent.service -> only "binary not installed"
+```
+A2 (queue overflow on mock ESL, server down, 1,500 synthetic calls = 25.3 MB of ESL frames written in 0.67 s):
+```
+queue max 2000 events; reader drops 0;
+drops CHANNEL_PROGRESS 3000, PROGRESS_MEDIA 1500, BRIDGE 1500, UNBRIDGE 1500, CREATE 3000, ANSWER 3000,
+      HANGUP 3000, OUTGOING 1500, HANGUP_COMPLETE 200 (dropped last, only after all lower classes were evicted)
+gap events delivered after recovery: total 18200 = sum of per-type drops; gap records dropped: 0
+```
+Gate: **PASSED**.

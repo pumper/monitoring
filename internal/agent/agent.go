@@ -85,6 +85,17 @@ func New(cfg *config.Config, log *slog.Logger) (*Agent, error) {
 		norm: normalize.New(normalize.Config{NodeID: cfg.NodeID, AgentVersion: Version, TestTrafficVars: cfg.TestTrafficVars}),
 		raw:  make(chan rawEvent, cfg.ESL.ReaderBuffer), Dial: esl.Dial}
 	s.Extra = a.extraEvents
+	s.OnExtraFailed = func(evs []event.Event) {
+		for _, e := range evs {
+			if e.EventType != "gap" {
+				continue // agent_status is regenerated
+			}
+			var g queue.Gap
+			if json.Unmarshal(e.Data, &g) == nil {
+				q.MergeGap(&g)
+			}
+		}
+	}
 	return a, nil
 }
 

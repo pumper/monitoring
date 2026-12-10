@@ -1,0 +1,57 @@
+[Unit]
+Description=PBX monitoring agent (read-only FreeSWITCH ESL reader)
+Documentation=file:///usr/share/doc/monitoring-agent/agent-install.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=monitoring-agent
+Group=monitoring-agent
+EnvironmentFile=/etc/monitoring-agent/agent.env
+ExecStartPre=/usr/local/bin/monitoring-agent -config /etc/monitoring-agent/agent.yaml -check-config
+ExecStart=/usr/local/bin/monitoring-agent -config /etc/monitoring-agent/agent.yaml
+Restart=always
+RestartSec=5
+
+# Hardening: the agent needs only outbound TCP (ESL on loopback, HTTPS to the
+# server) and read access to /proc and /sys.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+# Deny with EPERM instead of killing (the Go runtime tries setrlimit(NOFILE) at start).
+SystemCallErrorNumber=EPERM
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+# CAP_SYS_PTRACE lets the agent read /proc/<pid>/fd of FreeSWITCH and heplify
+# (fd counts only). Remove it to run with no capability at all: fd counts are
+# then reported as null for processes of other users.
+CapabilityBoundingSet=CAP_SYS_PTRACE CAP_DAC_READ_SEARCH
+AmbientCapabilities=CAP_SYS_PTRACE CAP_DAC_READ_SEARCH
+ReadOnlyPaths=/
+# Bounded resource use on the PBX host.
+CPUQuota=50%
+MemoryMax=512M
+MemoryHigh=384M
+TasksMax=128
+Nice=10
+IOSchedulingClass=idle
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

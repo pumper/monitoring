@@ -101,6 +101,9 @@ type Sender struct {
 	Stats  Stats
 	// Extra returns events (agent_status, gap) to append to the next batch.
 	Extra func() []event.Event
+	// OnExtraFailed is called with extra events of a batch that could not be
+	// delivered (gap records must be merged back, not lost).
+	OnExtraFailed func([]event.Event)
 }
 
 // New builds a sender.
@@ -186,10 +189,8 @@ func (s *Sender) extra() []event.Event {
 }
 
 func (s *Sender) requeueExtra(ex []event.Event) {
-	for _, e := range ex {
-		if e.EventType == "gap" { // agent_status is regenerated; gaps must survive
-			s.q.Push(e, 512)
-		}
+	if s.OnExtraFailed != nil && len(ex) > 0 {
+		s.OnExtraFailed(ex)
 	}
 }
 
@@ -198,8 +199,10 @@ func (s *Sender) finalFlush() {
 	defer cancel()
 	for i := 0; i < 20 && s.q.Len() > 0; i++ {
 		items := s.q.PopBatch(s.cfg.BatchSize)
-		if err := s.post(ctx, newBatchID(), items, s.extra()); err != nil {
+		ex := s.extra()
+		if err := s.post(ctx, newBatchID(), items, ex); err != nil {
 			s.q.Requeue(items)
+			s.requeueExtra(ex)
 			return
 		}
 	}

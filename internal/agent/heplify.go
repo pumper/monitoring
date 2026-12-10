@@ -12,7 +12,7 @@ import (
 
 // heplifyDropMetrics are counter names (Prometheus text format) whose sum is
 // reported as capture drops. Names verified in docs/VERIFICATION.md (V7).
-var heplifyDropMetrics = []string{"heplify_packets_dropped_total", "heplify_pcap_dropped_total", "heplify_dropped_total", "heplify_kernel_drops_total"}
+var heplifyDropMetrics = []string{"heplify_hep_dropped_count", "heplify_hep_error_count"}
 
 // heplifyLoop scrapes heplify's local Prometheus endpoint (if configured) and
 // carries the capture-drop counter inside agent_status. Best effort.

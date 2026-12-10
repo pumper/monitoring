@@ -176,6 +176,30 @@ func (q *Queue) TakeGap() *Gap {
 	return g
 }
 
+// MergeGap puts an undelivered gap record back so that it is reported with
+// the next batch. Gap records never occupy queue capacity and are never
+// evicted.
+func (q *Queue) MergeGap(g *Gap) {
+	if g == nil || g.Count == 0 {
+		return
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.gap == nil {
+		q.gap = &Gap{ByType: map[string]int64{}, From: g.From, To: g.To}
+	}
+	q.gap.Count += g.Count
+	for k, v := range g.ByType {
+		q.gap.ByType[k] += v
+	}
+	if g.From.Before(q.gap.From) {
+		q.gap.From = g.From
+	}
+	if g.To.After(q.gap.To) {
+		q.gap.To = g.To
+	}
+}
+
 // PopBatch removes up to max events, highest class first is NOT used: events
 // are taken oldest-first across classes so ordering stays close to arrival.
 func (q *Queue) PopBatch(max int) []Item {

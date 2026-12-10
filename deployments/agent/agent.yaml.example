@@ -1,0 +1,52 @@
+# /etc/monitoring-agent/agent.yaml (mode 0640 root:monitoring-agent)
+node_id: pbx-01                     # unique per PBX host, used as Prometheus label
+
+esl:
+  addr: 127.0.0.1:8021              # FreeSWITCH event socket (read-only use)
+  password_env: ESL_PASSWORD        # from /etc/monitoring-agent/agent.env (0600)
+  # password_file: /etc/monitoring-agent/esl_password   # alternative, must be 0600
+  read_timeout: 60s                 # HEARTBEAT arrives every 20s
+  subclasses: [sofia::gateway_state]
+  backoff_min: 1s
+  backoff_max: 30s
+  reader_buffer: 16384              # raw events between reader and normalizer
+
+server:
+  url: https://monitor.example.com/api/v1/ingest/events
+  token_env: MONITORING_AGENT_TOKEN
+  # ca_file: /etc/monitoring-agent/ca.pem   # when the server uses a private CA
+  batch_size: 500
+  flush_interval: 1s
+  in_flight: 4
+  timeout: 5s
+  max_retries: 8
+
+queue:
+  max_events: 200000                # ~100 s at 2,000 events/s
+  max_bytes: 268435456              # 256 MiB
+
+commands:                           # hard-coded read-only allowlist only
+  enabled: true
+  interval: 15s
+  profiles: []                      # empty = discover from "sofia xmlstatus"
+  gateways: []
+
+host:
+  interval: 15s
+  mounts: [/, /var/lib/freeswitch]
+  groups:
+    - {name: freeswitch, comm: "^freeswitch$"}
+    - {name: heplify, comm: "^heplify$"}
+    - {name: monitoring-agent, comm: "^monitoring-agen"}
+    # PBX containers on the same host can be grouped by cgroup path, e.g.:
+    # - {name: pbx-api, cgroup: "docker-[0-9a-f]+\\.scope"}
+
+test_traffic_vars: [relay_call]     # channel variables that mark test traffic
+
+health:
+  listen: 127.0.0.1:9781            # local diagnostics only
+
+heplify:
+  stats_url: http://127.0.0.1:9096/metrics   # heplify -prometheus 127.0.0.1:9096
+
+log_level: info
