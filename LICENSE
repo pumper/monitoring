@@ -1,0 +1,11 @@
+Copyright (c) 2026 The pumper monitoring authors. All rights reserved.
+
+This software is proprietary and confidential. Use, copying, modification and
+distribution require the written permission of the copyright holder.
+
+Third-party components keep their own licenses; see docs/licenses.md. In
+particular HOMER (homer-app, homer-ui), heplify and heplify-server are licensed
+under AGPL-3.0 and are used here only as unmodified upstream images/binaries
+that this project communicates with over network protocols (HEP, HTTP,
+Prometheus); they are not linked into, or distributed as part of, this
+project's own binaries.

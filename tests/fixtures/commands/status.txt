@@ -1,0 +1,9 @@
+UP 0 years, 11 days, 15 hours, 13 minutes, 24 seconds, 661 milliseconds, 311 microseconds
+FreeSWITCH (Version 1.11.4 -release-44405182291-795228ad43 64bit) is ready
+4484 session(s) since startup
+0 session(s) - peak 12, last 5min 0 
+0 session(s) per Sec out of max 600, peak 4, last 5min 0 
+10000 session(s) max
+min idle cpu 0.00/90.97
+Current Stack Size/Max 240K/8192K
+

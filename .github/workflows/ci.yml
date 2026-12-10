@@ -1,0 +1,49 @@
+name: ci
+on:
+  push:
+  pull_request:
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: make fmt
+      - name: vet
+        run: make vet
+      - name: build
+        run: make build
+      - name: race tests (unit, mock ESL, synthesizer, fixtures)
+        run: make race
+      - name: accuracy tests
+        run: make accuracy
+      - name: golangci-lint
+        run: make lint
+      - name: independence check (A5)
+        run: go test -count=1 -run TestA5 ./tests/acceptance/...
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: integration (postgres, nats, homer stack via docker)
+        run: make integration
+      - name: acceptance A1 A3 A4
+        run: MONITORING_INTEGRATION=1 go test -count=1 -v ./tests/acceptance/...
+  config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: promtool check + rule unit tests
+        run: make promtool
+      - name: docker compose config
+        run: make compose-config
+      - name: dashboards provisioning check
+        run: go test -count=1 ./deployments/server/grafana/...
+      - name: image build
+        run: make images

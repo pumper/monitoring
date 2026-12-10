@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+  <gateway>
+    <name>Trunk-Carrier1</name>
+    <profile>external</profile>
+    <scheme>Digest</scheme>
+    <realm>203.0.113.10:5060</realm>
+    <username>GW_USER_1</username>
+    <password>yes</password>
+    <from>&lt;sip:GW_USER_1@203.0.113.10:5060&gt;</from>
+    <contact>&lt;sip:GW_USER_1@198.51.100.20:5080;transport=udp;gw=Trunk-Carrier1&gt;</contact>
+    <exten>GW_USER_1</exten>
+    <to>sip:GW_USER_1@203.0.113.10:5060</to>
+    <proxy>sip:203.0.113.10:5060</proxy>
+    <context>public</context>
+    <expires>300</expires>
+    <freq>300</freq>
+    <ping>1796885757</ping>
+    <pingfreq>30</pingfreq>
+    <pingmin>1</pingmin>
+    <pingcount>1</pingcount>
+    <pingmax>1</pingmax>
+    <pingtime>1.01</pingtime>
+    <pinging>0</pinging>
+    <state>REGED</state>
+    <status>UP</status>
+    <uptime-usec>1005202502742</uptime-usec>
+    <calls-in>849</calls-in>
+    <calls-out>198</calls-out>
+    <failed-calls-in>0</failed-calls-in>
+    <failed-calls-out>117</failed-calls-out>
+  </gateway>
+

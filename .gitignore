@@ -1,0 +1,12 @@
+/bin/
+/dist/
+*.test
+*.out
+coverage.*
+.env
+*.pem
+*.key
+!deployments/**/testdata/*.pem
+/deployments/server/secrets/
+/tmp/
+.pbx-baseline

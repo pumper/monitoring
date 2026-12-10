@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<profiles>
+<profile>
+<name>external</name>
+<type>profile</type>
+<data>sip:mod_sofia@198.51.100.20:5080</data>
+<state>RUNNING (0)</state>
+</profile>
+<gateway>
+<name>Trunk-Carrier1</name>
+<type>gateway</type>
+<data>sip:GW_USER_1@203.0.113.10:5060</data>
+<state>REGED</state>
+</gateway>
+
+<profile>
+<name>gw_10_20_14_146_5080</name>
+<type>profile</type>
+<data>sip:mod_sofia@198.51.100.30:5080</data>
+<state>RUNNING (0)</state>
+</profile>
+<gateway>
+<name>Trunk-GW_USER_2</name>
+<type>gateway</type>
+<data>sip:GW_USER_2@203.0.113.20:5060</data>
+<state>NOREG</state>
+</gateway>
+
+<alias>
+<name>pbx.local</name>
+<type>alias</type>
+<data>gw_10_20_14_146_5080</data>
+<state>ALIASED</state>
+</alias>
+<profile>
+<name>internal</name>
+<type>profile</type>
+<data>sip:mod_sofia@192.0.2.10:5060</data>
+<state>RUNNING (0)</state>
+</profile>
+<gateway>
+<name>trunk_361ccc3c-7f96-481f-a8e3-3425eb4ed560</name>
+<type>gateway</type>
+<data>sip:FreeSWITCH@203.0.113.30:5060</data>
+<state>NOREG</state>
+</gateway>
+
+</profiles>
+

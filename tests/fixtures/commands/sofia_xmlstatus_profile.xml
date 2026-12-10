@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<profile>
+  <profile-info>
+    <name>internal</name>
+    <domain-name>N/A</domain-name>
+    <auto-nat>false</auto-nat>
+    <db-name>sofia_reg_internal</db-name>
+    <pres-hosts></pres-hosts>
+    <dialplan>XML</dialplan>
+    <context>default</context>
+    <challenge-realm>auto_from</challenge-realm>
+    <rtp-ip>192.0.2.10</rtp-ip>
+    <ext-rtp-ip>192.0.2.10</ext-rtp-ip>
+    <sip-ip>192.0.2.10</sip-ip>
+    <ext-sip-ip>192.0.2.10</ext-sip-ip>
+    <url>sip:mod_sofia@192.0.2.10:5060</url>
+    <bind-url>sip:mod_sofia@192.0.2.10:5060;maddr=192.0.2.10;transport=udp,tcp</bind-url>
+    <hold-music>local_stream://moh</hold-music>
+    <outbound-proxy>N/A</outbound-proxy>
+    <inbound-codecs>PCMA,PCMU,G722,G729</inbound-codecs>
+    <outbound-codecs>PCMA,PCMU,G722,G729</outbound-codecs>
+    <tel-event>101</tel-event>
+    <dtmf-mode>rfc2833</dtmf-mode>
+    <cng>13</cng>
+    <session-to>0</session-to>
+    <max-dialog>0</max-dialog>
+    <max-recv-rps>1000</max-recv-rps>
+    <nomedia>false</nomedia>
+    <late-neg>true</late-neg>
+    <proxy-media>false</proxy-media>
+    <aggressive-nat>false</aggressive-nat>
+    <calls-in>2261</calls-in>
+    <calls-out>1419</calls-out>
+    <failed-calls-in>590</failed-calls-in>
+    <failed-calls-out>233</failed-calls-out>
+    <registrations>14</registrations>
+  </profile-info>
+</profile>
+
