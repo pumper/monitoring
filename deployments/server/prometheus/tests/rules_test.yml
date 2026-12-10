@@ -1,0 +1,156 @@
+rule_files:
+  - ../rules/recording.yml
+  - ../rules/alerts.yml
+evaluation_interval: 1m
+tests:
+  # Dead-man: agent stops reporting.
+  - interval: 1m
+    input_series:
+      - series: 'monitoring_agent_last_status_timestamp_seconds{node_id="pbx-01"}'
+        values: '0+60x5 300x10'   # reports every minute for 5 min, then stops
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: MonitoringAgentDown
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: MonitoringAgentDown
+        exp_alerts:
+          - exp_labels: {severity: critical, node_id: pbx-01}
+            exp_annotations:
+              summary: "No agent_status from pbx-01 for >2m"
+              runbook_url: docs/runbooks/agent-down.md
+
+  # ASR low on one gateway with enough traffic: 100 seizures / 15m, 20 answered.
+  - interval: 1m
+    input_series:
+      - series: 'pbx_seizures_total{node_id="n",gateway_in="none",gateway_out="gwB",call_type="outbound",traffic_class="production"}'
+        values: '0+10x60'
+      - series: 'pbx_seizures_answered_total{node_id="n",gateway_in="none",gateway_out="gwB",call_type="outbound",traffic_class="production"}'
+        values: '0+2x60'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: ASRLow
+        exp_alerts: []
+      - eval_time: 45m
+        alertname: ASRLow
+        exp_alerts:
+          - exp_labels: {severity: warning, node_id: n, gateway_out: gwB}
+            exp_annotations:
+              summary: "ASR 20.0% on gwB (placeholder threshold 30%)"
+              runbook_url: docs/runbooks/asr-ner.md
+    promql_expr_test:
+      - expr: gateway:pbx_asr_percent:rate15m
+        eval_time: 30m
+        exp_samples:
+          - labels: 'gateway:pbx_asr_percent:rate15m{node_id="n",gateway_out="gwB"}'
+            value: 20
+
+  # Test traffic must not trigger production ASR alerts.
+  - interval: 1m
+    input_series:
+      - series: 'pbx_seizures_total{node_id="n",gateway_in="none",gateway_out="gwB",call_type="outbound",traffic_class="test_run"}'
+        values: '0+10x60'
+      - series: 'pbx_seizures_answered_total{node_id="n",gateway_in="none",gateway_out="gwB",call_type="outbound",traffic_class="test_run"}'
+        values: '0+0x60'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: ASRLow
+        exp_alerts: []
+
+  # Session headroom below 20%.
+  - interval: 1m
+    input_series:
+      - series: 'freeswitch_sessions{node_id="n"}'
+        values: '1000x5 8500x10'
+      - series: 'freeswitch_max_sessions{node_id="n"}'
+        values: '10000x15'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: SessionHeadroomLow
+        exp_alerts: []
+      - eval_time: 14m
+        alertname: SessionHeadroomLow
+        exp_alerts:
+          - exp_labels: {severity: critical, node_id: n}
+            exp_annotations:
+              summary: "Session headroom 15% on n (max-sessions)"
+              runbook_url: docs/runbooks/capacity.md
+
+  # Gateway down.
+  - interval: 1m
+    input_series:
+      - series: 'freeswitch_gateway_up{node_id="n",gateway="carrier1"}'
+        values: '1x5 0x10'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: GatewayDown
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: GatewayDown
+        exp_alerts:
+          - exp_labels: {severity: critical, node_id: n, gateway: carrier1}
+            exp_annotations:
+              summary: "Gateway carrier1 OPTIONS ping DOWN on n"
+              runbook_url: docs/runbooks/gateway.md
+
+  # Agent drops -> gap events.
+  - interval: 1m
+    input_series:
+      - series: 'monitoring_agent_gap_events_total{node_id="n",event_type="CHANNEL_PROGRESS"}'
+        values: '0 0 0 500 500'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: MonitoringAgentDrops
+        exp_alerts:
+          - exp_labels: {severity: warning, node_id: n}
+            exp_annotations:
+              summary: "Agent n dropped 500 events (data incomplete)"
+              runbook_url: docs/runbooks/agent-drops.md
+
+  # Internal blocking above 2%.
+  - interval: 1m
+    input_series:
+      - series: 'pbx_forward_eligible_total{node_id="n",gateway_in="gwA",gateway_out="none",call_type="inbound",traffic_class="production"}'
+        values: '0+10x40'
+      - series: 'pbx_internal_blocked_total{node_id="n",gateway_in="gwA",gateway_out="none",call_type="inbound",traffic_class="production",reason="routing_failure"}'
+        values: '0+1x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: InternalBlockingHigh
+        exp_alerts:
+          - exp_labels: {severity: critical, node_id: n}
+            exp_annotations:
+              summary: "Internal blocking 10.0% on n"
+              runbook_url: docs/runbooks/blocking.md
+
+  # 401 flood on REGISTER from sip-kpi.
+  - interval: 1m
+    input_series:
+      - series: 'sipkpi_source_events_total{category="resp_401"}'
+        values: '0+600x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: SIPAuthFailureFlood
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "10.0/s 401/403/407 sent by the PBX (REGISTER/INVITE brute force?) - see Security dashboard Top-N"
+              runbook_url: docs/runbooks/security.md
+
+  # D_Create P99 above 500 ms.
+  - interval: 1m
+    input_series:
+      - series: 'pbx_signaling_delay_ms_bucket{node_id="n",gateway_in="a",gateway_out="b",call_type="transit",traffic_class="production",kind="d_create",le="500"}'
+        values: '0+0x40'
+      - series: 'pbx_signaling_delay_ms_bucket{node_id="n",gateway_in="a",gateway_out="b",call_type="transit",traffic_class="production",kind="d_create",le="750"}'
+        values: '0+10x40'
+      - series: 'pbx_signaling_delay_ms_bucket{node_id="n",gateway_in="a",gateway_out="b",call_type="transit",traffic_class="production",kind="d_create",le="+Inf"}'
+        values: '0+10x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: DCreateP99High
+        exp_alerts:
+          - exp_labels: {severity: warning, node_id: n, kind: d_create}
+            exp_annotations:
+              summary: "D_Create P99 748 ms on n"
+              runbook_url: docs/runbooks/delays.md

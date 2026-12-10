@@ -1,0 +1,24 @@
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    jsonData: {timeInterval: 15s}
+  - name: Monitoring DB
+    uid: monitoring-pg
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: postgres:5432
+    user: grafana_ro
+    jsonData:
+      database: monitoring
+      sslmode: disable
+      postgresVersion: 1700
+      timescaledb: false
+      maxOpenConns: 10
+    secureJsonData:
+      # Grafana expands $__file{} at provisioning time; the file is a docker secret.
+      password: $__file{/run/secrets/grafana_ro_password}

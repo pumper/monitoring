@@ -57,8 +57,8 @@ func (t *Tokens) Reload() error {
 	if err != nil {
 		return err
 	}
-	if st.Mode().Perm()&0o077 != 0 && os.Getenv("MONITORING_ALLOW_LOOSE_SECRET_PERMS") != "1" {
-		return fmt.Errorf("%s must be mode 0600 or stricter", t.path)
+	if st.Mode().Perm()&0o022 != 0 && os.Getenv("MONITORING_ALLOW_LOOSE_SECRET_PERMS") != "1" {
+		return fmt.Errorf("%s must not be group- or world-writable", t.path)
 	}
 	t.mu.RLock()
 	same := st.ModTime().Equal(t.mtime)

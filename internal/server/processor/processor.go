@@ -48,6 +48,7 @@ type Processor struct {
 	dirty    map[slotDirty]struct{} // node/slot ranges to recompute
 	gwState  map[string]gwInfo
 	lastSeen map[string]time.Time
+	gwSeen   map[string]bool
 }
 
 type slotDirty struct {
@@ -319,6 +320,9 @@ func (p *Processor) finalizeCalls(ctx context.Context, ids []string) error {
 				return err
 			}
 			p.M.calls.WithLabelValues(c.Type, class).Inc()
+			if prevStart == nil {
+				p.observeCall(c, class)
+			}
 			end := c.End
 			if end.IsZero() {
 				end = c.Start
@@ -556,4 +560,123 @@ func (p *Processor) reclassify(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// gwLabel bounds gateway label cardinality.
+func (p *Processor) gwLabel(g string) string {
+	if g == "" {
+		return "none"
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.gwSeen == nil {
+		p.gwSeen = map[string]bool{}
+	}
+	if p.gwSeen[g] {
+		return g
+	}
+	if len(p.gwSeen) >= p.kcfg.Trunks.MaxGateways {
+		return "other"
+	}
+	p.gwSeen[g] = true
+	return g
+}
+
+// observeCall exports a finalized call into Prometheus counters/histograms.
+func (p *Processor) observeCall(c *kpi.Call, class string) {
+	M := p.M
+	l := []string{c.NodeID, p.gwLabel(c.InGateway), p.gwLabel(c.OutGateway), c.Type, class}
+	with := func(extra ...string) []string { return append(append([]string{}, l...), extra...) }
+	outcome := "failed"
+	switch {
+	case c.Answered:
+		outcome = "answered"
+	case c.Blocked:
+		outcome = "blocked"
+	}
+	M.KCalls.WithLabelValues(with(outcome)...).Inc()
+	if c.IsBid {
+		M.KBids.WithLabelValues(l...).Inc()
+		if c.Answered {
+			M.KBidsAnswered.WithLabelValues(l...).Inc()
+		}
+	}
+	if c.IsSeizure {
+		M.KSeizures.WithLabelValues(l...).Inc()
+		if c.Answered {
+			M.KAnswered.WithLabelValues(l...).Inc()
+		}
+		M.KInv.WithLabelValues(with("total")...).Inc()
+		code := c.FinalSIP
+		if code >= 300 && code < 400 {
+			M.KInv.WithLabelValues(with("3xx")...).Inc()
+		}
+		if code == 200 {
+			M.KInv.WithLabelValues(with("200")...).Inc()
+		}
+		switch code {
+		case 200, 480, 486, 600, 603:
+			M.KInv.WithLabelValues(with("seer")...).Inc()
+		}
+		switch code {
+		case 408, 500, 503, 504:
+			M.KInv.WithLabelValues(with("isa")...).Inc()
+		}
+		if c.NERCat != "" {
+			M.KInv.WithLabelValues(with("ner")...).Inc()
+		}
+	}
+	if c.Eligible {
+		M.KEligible.WithLabelValues(l...).Inc()
+	}
+	if c.Blocked {
+		M.KBlocked.WithLabelValues(with(c.BlockReason)...).Inc()
+	}
+	M.KCodes.WithLabelValues(with(c.RespClass, c.Producer)...).Inc()
+	for kind, v := range map[string]*float64{"d_create": c.DCreate, "srd": c.SRD, "pdd": c.PDD, "answer": c.AnswerDelay} {
+		if v != nil {
+			M.KDelay.WithLabelValues(with(kind)...).Observe(*v)
+		}
+	}
+	if c.AHT != nil {
+		M.KHold.WithLabelValues(with("aht")...).Observe(*c.AHT / 1000)
+	}
+	if c.ACT != nil {
+		M.KHold.WithLabelValues(with("act")...).Observe(*c.ACT / 1000)
+	}
+	if c.Answered {
+		switch {
+		case c.MediaBypassed != nil && *c.MediaBypassed:
+			M.KMedia.WithLabelValues(with("bypassed")...).Inc()
+		case c.Media != nil:
+			M.KMedia.WithLabelValues(with("relayed")...).Inc()
+		default:
+			M.KMedia.WithLabelValues(with("no_stats")...).Inc()
+		}
+	}
+	if c.Media != nil {
+		if c.Media.WorstMOS != nil {
+			M.KMOS.WithLabelValues(l...).Observe(*c.Media.WorstMOS)
+		}
+		for dir, lm := range map[string]*kpi.LegMedia{"a": c.Media.A, "b": c.Media.B} {
+			if lm != nil {
+				M.KRTP.WithLabelValues(with(dir, "expected")...).Add(lm.InExpected)
+				M.KRTP.WithLabelValues(with(dir, "lost")...).Add(lm.InLost)
+			}
+		}
+	}
+	add := func(kind string, from, to time.Time) {
+		if !from.IsZero() && to.After(from) {
+			M.KOccupancy.WithLabelValues(with(kind)...).Add(to.Sub(from).Seconds())
+		}
+	}
+	if c.ALeg != nil && c.IsBid {
+		add("in", c.ALeg.Created, c.ALeg.Hangup)
+	}
+	if c.BLeg != nil && c.IsSeizure {
+		add("out", c.BLeg.Created, c.BLeg.Hangup)
+	}
+	if c.BLeg != nil && c.ALeg != nil {
+		add("bridged", c.BLeg.Answered, c.BLeg.Hangup)
+	}
 }

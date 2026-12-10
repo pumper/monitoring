@@ -37,6 +37,7 @@ import (
 type Env struct {
 	T        testing.TB
 	Pool     *pgxpool.Pool
+	DSN      string
 	NATS     *natsserver.Server
 	NC       *nats.Conn
 	JS       jetstream.JetStream
@@ -73,7 +74,7 @@ func Start(t testing.TB, o Options) *Env {
 	t.Helper()
 	testenv.RequireIntegration(t)
 	e := &Env{T: t, Token: "test-token-0123456789abcdef", Node: "pbx-test"}
-	e.Pool, _, _ = testenv.StartPostgres(t)
+	e.Pool, e.DSN, _ = testenv.StartPostgres(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancel = cancel
 	t.Cleanup(e.Stop)

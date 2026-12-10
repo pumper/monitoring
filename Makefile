@@ -31,8 +31,8 @@ lint:
 
 # Prometheus rule/config validation through the pinned prometheus image.
 promtool:
-	docker run --rm -v $(CURDIR)/deployments/server/prometheus:/p:ro --entrypoint promtool $(PROM_IMAGE) check config /p/prometheus.yml
-	docker run --rm -v $(CURDIR)/deployments/server/prometheus:/p:ro --entrypoint promtool $(PROM_IMAGE) check rules /p/rules/*.yml
+	docker run --rm -v $(CURDIR)/deployments/server/prometheus:/etc/prometheus:ro --entrypoint promtool $(PROM_IMAGE) check config /etc/prometheus/prometheus.yml
+	docker run --rm -v $(CURDIR)/deployments/server/prometheus:/p:ro --entrypoint promtool $(PROM_IMAGE) check rules /p/rules/recording.yml /p/rules/alerts.yml
 	docker run --rm -v $(CURDIR)/deployments/server/prometheus:/p:ro -w /p/tests --entrypoint promtool $(PROM_IMAGE) test rules /p/tests/rules_test.yml
 
 compose-config:

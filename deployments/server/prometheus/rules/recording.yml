@@ -1,0 +1,73 @@
+# Recording rules. Ratios are computed from counter rates (never averaged ratios).
+# Production traffic only, unless a dashboard selects traffic_class explicitly.
+groups:
+  - name: pbx_kpi_5m
+    interval: 1m
+    rules:
+      - record: gateway:pbx_asr_percent:rate15m
+        expr: |
+          100 * sum by (node_id, gateway_out) (increase(pbx_seizures_answered_total{traffic_class="production"}[15m]))
+          / sum by (node_id, gateway_out) (increase(pbx_seizures_total{traffic_class="production"}[15m])) > -1
+      - record: node:pbx_asr_percent:rate15m
+        expr: |
+          100 * sum by (node_id) (increase(pbx_seizures_answered_total{traffic_class="production"}[15m]))
+          / sum by (node_id) (increase(pbx_seizures_total{traffic_class="production"}[15m])) > -1
+      - record: node:pbx_abr_percent:rate15m
+        expr: |
+          100 * sum by (node_id) (increase(pbx_bids_answered_total{traffic_class="production"}[15m]))
+          / sum by (node_id) (increase(pbx_bids_total{traffic_class="production"}[15m])) > -1
+      - record: gateway:pbx_ner_percent:rate15m
+        expr: |
+          100 * sum by (node_id, gateway_out) (increase(pbx_invites_total{class="ner",traffic_class="production"}[15m]))
+          / sum by (node_id, gateway_out) (increase(pbx_seizures_total{traffic_class="production"}[15m])) > -1
+      - record: gateway:pbx_ser_percent:rate15m
+        expr: |
+          100 * sum by (node_id, gateway_out) (increase(pbx_invites_total{class="200",traffic_class="production"}[15m]))
+          / (sum by (node_id, gateway_out) (increase(pbx_invites_total{class="total",traffic_class="production"}[15m]))
+             - sum by (node_id, gateway_out) (increase(pbx_invites_total{class="3xx",traffic_class="production"}[15m]))) > -1
+      - record: gateway:pbx_isa_percent:rate15m
+        expr: |
+          100 * sum by (node_id, gateway_out) (increase(pbx_invites_total{class="isa",traffic_class="production"}[15m]))
+          / sum by (node_id, gateway_out) (increase(pbx_invites_total{class="total",traffic_class="production"}[15m])) > -1
+      - record: node:pbx_internal_blocking_percent:rate15m
+        expr: |
+          100 * sum by (node_id) (increase(pbx_internal_blocked_total{traffic_class="production"}[15m]))
+          / sum by (node_id) (increase(pbx_forward_eligible_total{traffic_class="production"}[15m])) > -1
+      - record: node:pbx_cps_in:rate1m
+        expr: sum by (node_id) (rate(pbx_bids_total[1m]))
+      - record: node:pbx_cps_out:rate1m
+        expr: sum by (node_id) (rate(pbx_seizures_total[1m]))
+      - record: node:pbx_signaling_delay_ms:p99_15m
+        expr: histogram_quantile(0.99, sum by (node_id, kind, le) (rate(pbx_signaling_delay_ms_bucket{traffic_class="production"}[15m])))
+      - record: node:pbx_signaling_delay_ms:p95_15m
+        expr: histogram_quantile(0.95, sum by (node_id, kind, le) (rate(pbx_signaling_delay_ms_bucket{traffic_class="production"}[15m])))
+      - record: node:pbx_signaling_delay_ms:p50_15m
+        expr: histogram_quantile(0.50, sum by (node_id, kind, le) (rate(pbx_signaling_delay_ms_bucket{traffic_class="production"}[15m])))
+      - record: node:pbx_rtp_loss_percent:rate15m
+        expr: |
+          100 * sum by (node_id, dir) (increase(pbx_rtp_packets_total{kind="lost",traffic_class="production"}[15m]))
+          / sum by (node_id, dir) (increase(pbx_rtp_packets_total{kind="expected",traffic_class="production"}[15m])) > -1
+      - record: node:pbx_mos_below_3_5_percent:rate15m
+        expr: |
+          100 * (sum by (node_id) (increase(pbx_call_mos_bucket{le="3.5",traffic_class="production"}[15m])))
+          / sum by (node_id) (increase(pbx_call_mos_count{traffic_class="production"}[15m])) > -1
+      - record: node:freeswitch_sessions_headroom_percent
+        expr: 100 * (1 - max by (node_id) (freeswitch_sessions) / max by (node_id) (freeswitch_max_sessions))
+      - record: node:freeswitch_sps_headroom_percent
+        expr: 100 * (1 - max by (node_id) (max_over_time(freeswitch_sessions_per_second[5m])) / max by (node_id) (freeswitch_sessions_per_second_limit))
+      # Baselines for drop-vs-baseline alerts: same 15m window one day and one week earlier.
+      - record: node:pbx_asr_percent:baseline_1d
+        expr: node:pbx_asr_percent:rate15m offset 1d
+      - record: node:pbx_asr_percent:baseline_1w
+        expr: node:pbx_asr_percent:rate15m offset 1w
+  - name: sip_kpi
+    interval: 1m
+    rules:
+      - record: gateway:sipkpi_responses:rate5m
+        expr: sum by (gateway, direction, code, producer) (rate(sipkpi_responses_total{method="INVITE"}[5m]))
+      - record: gateway:sipkpi_invite_retrans_percent:rate5m
+        expr: |
+          100 * sum by (gateway, direction) (rate(sipkpi_retransmissions_total{kind="request",method="INVITE"}[5m]))
+          / sum by (gateway, direction) (rate(sipkpi_initial_invites_total[5m])) > -1
+      - record: sipkpi:sip_mps:rate1m
+        expr: sum by (method, kind) (rate(sipkpi_messages_total[1m]))

@@ -1,3 +1,5 @@
+# TLS: CADDY_TLS is an ACME contact e-mail (public certificates, default) or
+# "internal" (Caddy's private CA, for tests/air-gapped installs).
 {
 	admin 127.0.0.1:2019
 	servers {
@@ -5,8 +7,8 @@
 	}
 }
 
-{$MONITORING_DOMAIN} {
-	tls {
+(common) {
+	tls {$CADDY_TLS} {
 		protocols tls1.2 tls1.3
 	}
 	header {
@@ -17,6 +19,26 @@
 		Permissions-Policy "camera=(), microphone=(), geolocation=()"
 		-Server
 	}
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>headers>Authorization delete
+				request>headers>Cookie delete
+			}
+		}
+	}
+}
+
+# HOMER UI on its own name (homer-app 1.5.28 does not serve under a sub-path).
+homer.{$MONITORING_DOMAIN} {
+	import common
+	reverse_proxy homer-app:80
+}
+
+{$MONITORING_DOMAIN} {
+	import common
 	request_body /api/v1/ingest/* {
 		max_size 8MB
 	}
@@ -26,22 +48,7 @@
 	handle /grafana* {
 		reverse_proxy grafana:3000
 	}
-	handle /homer* {
-		reverse_proxy homer-app:80
-	}
 	handle {
 		respond "not found" 404
-	}
-	log {
-		output stdout
-		format json
-		# never log Authorization headers
-		format filter {
-			wrap json
-			fields {
-				request>headers>Authorization delete
-				request>headers>Cookie delete
-			}
-		}
 	}
 }

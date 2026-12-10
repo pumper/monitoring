@@ -76,7 +76,7 @@ func New(cfg *config.Config, log *slog.Logger) (*Agent, error) {
 	q := queue.New(cfg.Queue.MaxEvents, cfg.Queue.MaxBytes)
 	s, err := sender.New(sender.Config{URL: cfg.Server.URL, Token: cfg.Token, NodeID: cfg.NodeID,
 		BatchSize: cfg.Server.BatchSize, FlushInterval: cfg.Server.FlushInterval, InFlight: cfg.Server.InFlight,
-		Timeout: cfg.Server.Timeout, MaxRetries: cfg.Server.MaxRetries, CAFile: cfg.Server.CAFile,
+		Timeout: cfg.Server.Timeout, MaxRetries: cfg.Server.MaxRetries, CAFile: cfg.Server.CAFile, ServerName: cfg.Server.TLSServerName,
 		InsecureHTTP: cfg.Server.AllowInsecureHTTP}, q, log)
 	if err != nil {
 		return nil, err

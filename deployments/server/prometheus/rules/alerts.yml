@@ -1,0 +1,310 @@
+# Alert rules. ALL THRESHOLDS ARE PLACEHOLDERS to be tuned to the owner's SLA
+# and observed baseline; none is a standards-defined limit.
+# Runbooks: docs/runbooks/<alert>.md
+groups:
+  - name: monitoring-self
+    rules:
+      - alert: MonitoringAgentDown
+        expr: time() - max by (node_id) (monitoring_agent_last_status_timestamp_seconds) > 120
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "No agent_status from {{ $labels.node_id }} for >2m"
+          runbook_url: docs/runbooks/agent-down.md
+      - alert: MonitoringAgentStatusAbsent
+        # dead-man for the whole pipeline: no node reported at all
+        expr: absent(monitoring_agent_last_status_timestamp_seconds)
+        for: 10m
+        labels: {severity: critical}
+        annotations:
+          summary: "No monitoring agent has reported (pipeline broken or no agent installed)"
+          runbook_url: docs/runbooks/agent-down.md
+      - alert: MonitoringAgentESLDisconnected
+        expr: max by (node_id) (monitoring_agent_esl_connected) == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "Agent on {{ $labels.node_id }} is not connected to FreeSWITCH ESL"
+          runbook_url: docs/runbooks/agent-down.md
+      - alert: MonitoringNoEvents
+        expr: time() - max by (node_id) (monitoring_agent_last_event_timestamp_seconds) > 90
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: "No ESL event (not even HEARTBEAT) from {{ $labels.node_id }} for >90s"
+          runbook_url: docs/runbooks/agent-down.md
+      - alert: MonitoringAgentDrops
+        expr: sum by (node_id) (increase(monitoring_agent_gap_events_total[10m])) > 0
+        for: 0m
+        labels: {severity: warning}
+        annotations:
+          summary: "Agent {{ $labels.node_id }} dropped {{ $value }} events (data incomplete)"
+          runbook_url: docs/runbooks/agent-drops.md
+      - alert: MonitoringAgentQueueFilling
+        expr: max by (node_id) (monitoring_agent_queue_events) > 100000
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Agent queue on {{ $labels.node_id }} above 100k events (server slow or unreachable)"
+          runbook_url: docs/runbooks/agent-drops.md
+      - alert: MonitoringIngestionErrors
+        expr: sum(rate(monitoring_ingest_requests_total{code=~"5..|401|403"}[5m])) > 0.1
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "Ingestion returns errors ({{ $value }}/s)"
+          runbook_url: docs/runbooks/pipeline.md
+      - alert: MonitoringPublishErrors
+        expr: increase(monitoring_ingest_publish_errors_total[5m]) > 0
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "Ingestion cannot publish to JetStream"
+          runbook_url: docs/runbooks/pipeline.md
+      - alert: MonitoringProcessorErrors
+        expr: sum(rate(monitoring_processor_errors_total[5m])) > 0
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "Processor errors ({{ $value }}/s)"
+          runbook_url: docs/runbooks/pipeline.md
+      - alert: MonitoringJetStreamLag
+        expr: max(monitoring_processor_jetstream_pending) > 50000
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Processor lag {{ $value }} messages"
+          runbook_url: docs/runbooks/pipeline.md
+      - alert: MonitoringProcessorStale
+        expr: max(monitoring_processor_last_message_age_seconds) > 300
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Processor is processing messages more than 5 min old"
+          runbook_url: docs/runbooks/pipeline.md
+      - alert: MonitoringPostgresDown
+        expr: pg_up == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "PostgreSQL {{ $labels.db }} down"
+          runbook_url: docs/runbooks/pipeline.md
+      - alert: HeplifyCaptureDrops
+        expr: increase(monitoring_heplify_hep_dropped[10m]) > 0
+        for: 0m
+        labels: {severity: warning}
+        annotations:
+          summary: "heplify on {{ $labels.node_id }} dropped/failed HEP sends (+{{ $value }} in 10m)"
+          runbook_url: docs/runbooks/heplify.md
+      - alert: SipKpiDrops
+        expr: sum by (reason) (increase(sipkpi_dropped_total[10m])) > 0
+        for: 0m
+        labels: {severity: warning}
+        annotations:
+          summary: "sip-kpi dropped data ({{ $labels.reason }})"
+          runbook_url: docs/runbooks/heplify.md
+      - alert: HomerNoSIP
+        expr: sum(rate(heplify_packets_total{type="sip"}[10m])) == 0
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "heplify-server receives no SIP"
+          runbook_url: docs/runbooks/heplify.md
+      - alert: HomerPrunerStale
+        expr: time() - homer_pruner_last_success_timestamp_seconds > 7200
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "HOMER retention job has not succeeded for 2h (disk will grow)"
+          runbook_url: docs/runbooks/disk.md
+
+  - name: pbx-quality
+    rules:
+      - alert: ASRLow
+        expr: gateway:pbx_asr_percent:rate15m < 30 and on (node_id, gateway_out) sum by (node_id, gateway_out) (increase(pbx_seizures_total{traffic_class="production"}[15m])) > 50
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "ASR {{ $value | printf \"%.1f\" }}% on {{ $labels.gateway_out }} (placeholder threshold 30%)"
+          runbook_url: docs/runbooks/asr-ner.md
+      - alert: ASRDropVsBaseline
+        expr: |
+          (node:pbx_asr_percent:baseline_1d - node:pbx_asr_percent:rate15m) > 15
+          and on (node_id) sum by (node_id) (increase(pbx_seizures_total{traffic_class="production"}[15m])) > 50
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "ASR on {{ $labels.node_id }} is {{ $value | printf \"%.1f\" }} points below the same time yesterday"
+          runbook_url: docs/runbooks/asr-ner.md
+      - alert: ABRLow
+        expr: node:pbx_abr_percent:rate15m < 30 and on (node_id) sum by (node_id) (increase(pbx_bids_total{traffic_class="production"}[15m])) > 50
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "ABR {{ $value | printf \"%.1f\" }}% on {{ $labels.node_id }}"
+          runbook_url: docs/runbooks/asr-ner.md
+      - alert: NERLow
+        expr: gateway:pbx_ner_percent:rate15m < 90 and on (node_id, gateway_out) sum by (node_id, gateway_out) (increase(pbx_seizures_total{traffic_class="production"}[15m])) > 50
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "NER {{ $value | printf \"%.1f\" }}% on {{ $labels.gateway_out }}"
+          runbook_url: docs/runbooks/asr-ner.md
+      - alert: SERLow
+        expr: gateway:pbx_ser_percent:rate15m < 30 and on (node_id, gateway_out) sum by (node_id, gateway_out) (increase(pbx_seizures_total{traffic_class="production"}[15m])) > 50
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "SER {{ $value | printf \"%.1f\" }}% on {{ $labels.gateway_out }}"
+          runbook_url: docs/runbooks/asr-ner.md
+      - alert: ISAHigh
+        expr: gateway:pbx_isa_percent:rate15m > 5 and on (node_id, gateway_out) sum by (node_id, gateway_out) (increase(pbx_seizures_total{traffic_class="production"}[15m])) > 50
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "ISA (408/500/503/504) {{ $value | printf \"%.1f\" }}% on {{ $labels.gateway_out }}"
+          runbook_url: docs/runbooks/sip-errors.md
+      - alert: InternalBlockingHigh
+        expr: node:pbx_internal_blocking_percent:rate15m > 2 and on (node_id) sum by (node_id) (increase(pbx_forward_eligible_total{traffic_class="production"}[15m])) > 50
+        for: 10m
+        labels: {severity: critical}
+        annotations:
+          summary: "Internal blocking {{ $value | printf \"%.1f\" }}% on {{ $labels.node_id }}"
+          runbook_url: docs/runbooks/blocking.md
+      - alert: DCreateP99High
+        expr: node:pbx_signaling_delay_ms:p99_15m{kind="d_create"} > 500
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "D_Create P99 {{ $value | printf \"%.0f\" }} ms on {{ $labels.node_id }}"
+          runbook_url: docs/runbooks/delays.md
+      - alert: SRDP99High
+        expr: node:pbx_signaling_delay_ms:p99_15m{kind="srd"} > 5000
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "SRD P99 {{ $value | printf \"%.0f\" }} ms on {{ $labels.node_id }}"
+          runbook_url: docs/runbooks/delays.md
+      - alert: SIP5xxOrTimeoutRateHigh
+        expr: |
+          sum by (gateway) (rate(sipkpi_responses_total{method="INVITE",code=~"408|503|504"}[5m]))
+          / sum by (gateway) (rate(sipkpi_initial_invites_total[5m])) > 0.05
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "408/503/504 above 5% of INVITEs on {{ $labels.gateway }}"
+          runbook_url: docs/runbooks/sip-errors.md
+      - alert: PBXRejects503
+        expr: sum by (gateway) (rate(sipkpi_responses_total{method="INVITE",code="503",producer="pbx",direction="in"}[5m])) > 0.2
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "PBX answers inbound INVITEs with 503 (capacity limits? no channel is created, only SIP sees it)"
+          runbook_url: docs/runbooks/capacity.md
+      - alert: GatewayDown
+        expr: max by (node_id, gateway) (freeswitch_gateway_up) == 0
+        for: 3m
+        labels: {severity: critical}
+        annotations:
+          summary: "Gateway {{ $labels.gateway }} OPTIONS ping DOWN on {{ $labels.node_id }}"
+          runbook_url: docs/runbooks/gateway.md
+      - alert: GatewayNotRegistered
+        expr: max by (node_id, gateway) (freeswitch_gateway_registered) == 0
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "Registering gateway {{ $labels.gateway }} is not REGED"
+          runbook_url: docs/runbooks/gateway.md
+      - alert: GatewayFlapping
+        expr: increase(freeswitch_gateway_state_changes_total[30m]) > 4
+        for: 0m
+        labels: {severity: warning}
+        annotations:
+          summary: "Gateway {{ $labels.gateway }} changed state {{ $value }} times in 30m"
+          runbook_url: docs/runbooks/gateway.md
+      - alert: SessionHeadroomLow
+        expr: node:freeswitch_sessions_headroom_percent < 20
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "Session headroom {{ $value | printf \"%.0f\" }}% on {{ $labels.node_id }} (max-sessions)"
+          runbook_url: docs/runbooks/capacity.md
+      - alert: SPSHeadroomLow
+        expr: node:freeswitch_sps_headroom_percent < 20
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "Sessions-per-second headroom {{ $value | printf \"%.0f\" }}% on {{ $labels.node_id }}"
+          runbook_url: docs/runbooks/capacity.md
+
+  - name: pbx-security
+    rules:
+      - alert: SIPAuthFailureFlood
+        expr: sum(rate(sipkpi_source_events_total{category=~"resp_401|resp_403|resp_407"}[5m])) > 5
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value | printf \"%.1f\" }}/s 401/403/407 sent by the PBX (REGISTER/INVITE brute force?) - see Security dashboard Top-N"
+          runbook_url: docs/runbooks/security.md
+      - alert: SIPUnknownSourceInvites
+        expr: rate(sipkpi_unknown_source_invites_total[5m]) > 0.5
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "INVITEs from unknown sources at {{ $value | printf \"%.2f\" }}/s (scan?)"
+          runbook_url: docs/runbooks/security.md
+      - alert: SIPScanSpike
+        expr: sum(rate(sipkpi_source_events_total{category="discarded_method"}[5m])) > 3 * sum(rate(sipkpi_source_events_total{category="discarded_method"}[1h] offset 1d)) and sum(rate(sipkpi_source_events_total{category="discarded_method"}[5m])) > 20
+        for: 10m
+        labels: {severity: info}
+        annotations:
+          summary: "OPTIONS/REGISTER/SUBSCRIBE/NOTIFY volume 3x above yesterday"
+          runbook_url: docs/runbooks/security.md
+
+  - name: media
+    rules:
+      - alert: RTPLossHigh
+        expr: node:pbx_rtp_loss_percent:rate15m > 1
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "RTP loss {{ $value | printf \"%.2f\" }}% (dir {{ $labels.dir }}) on {{ $labels.node_id }}"
+          runbook_url: docs/runbooks/media.md
+      - alert: MOSBelowThreshold
+        expr: node:pbx_mos_below_3_5_percent:rate15m > 5
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value | printf \"%.1f\" }}% of relayed calls below MOS 3.5"
+          runbook_url: docs/runbooks/media.md
+
+  - name: hosts
+    rules:
+      - alert: HostCPUHigh
+        expr: max by (node_id) (host_cpu_percent) > 85
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "CPU {{ $value | printf \"%.0f\" }}% on {{ $labels.node_id }}"
+          runbook_url: docs/runbooks/host.md
+      - alert: HostMemoryHigh
+        expr: max by (node_id) (host_memory_used_bytes / host_memory_total_bytes) > 0.9
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "Memory {{ $value | humanizePercentage }} on {{ $labels.node_id }}"
+          runbook_url: docs/runbooks/host.md
+      - alert: HostDiskFull
+        expr: max by (node_id, mount) (host_filesystem_used_ratio) > 0.85
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "Disk {{ $labels.mount }} {{ $value | humanizePercentage }} on {{ $labels.node_id }}"
+          runbook_url: docs/runbooks/disk.md
+      - alert: MonitoringDatabaseLarge
+        expr: max by (db, datname) (pg_database_size_bytes{datname=~"monitoring|homer_data"}) > 400e9
+        for: 30m
+        labels: {severity: warning}
+        annotations:
+          summary: "Database {{ $labels.datname }} is {{ $value | humanize1024 }}B (check retention; placeholder 400 GB)"
+          runbook_url: docs/runbooks/disk.md

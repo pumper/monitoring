@@ -34,6 +34,7 @@ type Config struct {
 		TokenEnv          string        `yaml:"token_env"` // default MONITORING_AGENT_TOKEN
 		TokenFile         string        `yaml:"token_file"`
 		CAFile            string        `yaml:"ca_file"`
+		TLSServerName     string        `yaml:"tls_server_name"` // when url uses an IP address
 		BatchSize         int           `yaml:"batch_size"`
 		FlushInterval     time.Duration `yaml:"flush_interval"`
 		InFlight          int           `yaml:"in_flight"`

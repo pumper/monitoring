@@ -1,0 +1,16 @@
+# Local smoke-test override: no public ports (the host already uses 80/443),
+# everything on 127.0.0.1 high ports. Usage:
+#   docker compose -p montest -f docker-compose.yml -f docker-compose.test.yml --env-file ../../.env.example up -d
+services:
+  caddy:
+    ports: !override ["127.0.0.1:18443:443"]
+  heplify-server:
+    ports: !override ["127.0.0.1:19061:9061/tcp"]
+  sip-kpi:
+    ports: !override ["127.0.0.1:19063:9063/tcp"]
+  prometheus:
+    ports: ["127.0.0.1:19090:9090"]
+  grafana:
+    ports: ["127.0.0.1:13000:3000"]
+  ingestion:
+    ports: ["127.0.0.1:18080:8080"]

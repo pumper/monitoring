@@ -109,3 +109,98 @@ Bug found and fixed by this gate: the "call ready" query filtered legs by
 event time (last 3 days), so replayed historic traffic never finalized; it now
 uses arrival time (`updated_at`, new index in migration 0003). A4 was re-run
 after the fix (numbers above). Gate: **PASSED**.
+
+## M4 - SIP layer: HOMER, heplify, HEP over TLS, sip-kpi, gateway health
+
+Built: `deployments/heplify` (heplify 2.1.2 pinned by sha256, systemd unit
+with CAP_NET_RAW only, rendered BPF that excludes HEP ports, two HEP/TLS
+transports: HOMER :9061 and sip-kpi :9063), `internal/sipkpi` + `cmd/sip-kpi`
+(HEP3 decoder, header-only SIP parser that never keeps Authorization or
+Proxy-Authorization, transactions, retransmissions, timers, OPTIONS RTT,
+Top-N sources), `internal/homer` + `cmd/homer-pruner` (hourly partition
+pruner for exact 72 h retention, because heplify-server only drops whole
+days), the full server stack in `deployments/server` (Caddy, NATS JetStream,
+PostgreSQL 17.6, heplify-server 1.60.11 with DiscardMethod = OPTIONS,
+REGISTER, SUBSCRIBE, NOTIFY, homer-app 1.5.28, Prometheus, Alertmanager,
+Grafana, exporters; internal networks; secrets as files), gateway health from
+`sofia xmlstatus` through the agent's read-only allowlist, and Prometheus
+recording/alerting rules with rule unit tests.
+
+Note: the M2 commit already contained some in-progress M4 files (agent
+command loop, gateway parsing); they are covered by this gate.
+
+Gate (executed 2026-12-10):
+```
+$ go vet ./... && go build ./... && go test -race -count=1 ./...         -> ok (all packages)
+$ MONITORING_INTEGRATION=1 go test -count=1 -run TestHEPFlow ./tests/integration/
+  heplify 2.1.2 live capture on loopback -> HEP/TLS -> heplify-server (HOMER PostgreSQL) and sip-kpi
+  HOMER stored: ACK 20, BYE 40, INVITE 80, REFER 2; OPTIONS/REGISTER/SUBSCRIBE/NOTIFY: 0 rows
+  sip-kpi counted every method incl. the four discarded ones, and 20 keepalives
+  heplify-server metrics count INVITE, not the discarded methods (V7(b): DiscardMethod drops before metrics)
+  no "FIXTURESECRET" (Authorization header value) in HOMER rows or sip-kpi output        PASS (3 of 3 runs, again in the M5 run)
+$ make promtool          -> config OK, 21 recording + 41 alerting rules OK, rule unit tests SUCCESS
+$ amtool check-config    -> OK
+$ make compose-config    -> OK
+```
+Full-stack smoke test (`docker compose -p montest -f docker-compose.yml -f docker-compose.test.yml`, CADDY_TLS=internal, all 16 services):
+```
+all services up/healthy; every Prometheus target up; Grafana datasources (PostgreSQL, Prometheus) healthy
+via Caddy: grafana /api/health 200, homer.<domain> 200, ingest without token 401, root 404, HSTS present
+homer-app login via /api/v3/auth OK
+real agent (this repo, read-only ESL on the live dev FreeSWITCH) -> https://127.0.0.1:18443 (tls_server_name monitor.test):
+  22 min: sent HEARTBEAT 67, fs_status 89, host_metrics 89, gateway_state 18, agent_status 127, and the
+  lifecycle events of 2 real dev calls (4 CREATE, 4 ANSWER, 2 BRIDGE, 4 HANGUP_COMPLETE, ...);
+  dropped {}, reader drops 0, transport errors 0, retries 0, reconnects 0
+  PostgreSQL: raw_events 412, gateway_states 3, 2 calls finalized (transit, 2xx, caller masked "3622**00")
+```
+Bugs found and fixed by this gate: empty heplify `protocol` list sent
+nothing; heplify-server ignores an empty HEPADDR (now bound to 127.0.0.1);
+compose secrets unreadable by non-root containers (0644 files in a 0700
+directory); homer-app under a sub-path returned 502 (moved to
+`homer.<domain>`); the agent sent the IP as Host/SNI when the URL used an IP
+(new `tls_server_name`).
+Known residual risk: homer-app logs its database connection string at start
+("CONNECT to DB ROOT STRING"), including the password; documented in
+docs/known-limitations.md. Gate: **PASSED**.
+
+## M5 - dashboards, call search and detail, test runs, capacity report
+
+Built: 14 Grafana dashboards as code (`deployments/server/grafana/gen/build_dashboards.py`
+generates `grafana/dashboards/*.json`): Overview, Traffic, Quality, Signaling
+delays, Response codes, SIP transactions, Gateways, Media, Host and services,
+Security, Pipeline health, Call search, Call detail (HOMER deep links, "SIP not
+retained" after 72 h), Capacity. Every SQL variable is quoted with
+`${var:sqlstring}`; Grafana reads with the `grafana_ro` role. The HOMER URL is
+substituted at container start (Grafana does not expand env vars in dashboard
+JSON). `internal/report` + `cmd/monitoring-report capacity --run <id>`
+(text, CSV, JSON, SVG; configurable thresholds; knee detection; separate
+signaling and media capacity; planned values labelled as planned).
+
+Gate (executed 2026-12-10):
+```
+$ make promtool                                                    -> SUCCESS (rules + rule unit tests)
+$ go test -count=1 ./deployments/server/grafana/                   (dashboard provisioning check)
+  TestDashboardsStructure (14 uids, unique panel ids, only provisioned datasources)        PASS
+  TestDashboardMetricsExist (every PromQL metric is produced by this repo or a pinned exporter;
+    mutation check: renaming host_cpu_percent makes it fail)                              PASS
+  TestDashboardsInSync (generator output == committed JSON)                               PASS
+  TestDashboardSQLExecutes (34 SQL targets + variable queries as grafana_ro against a migrated,
+    seeded DB, with benign and hostile variables `x'; DROP TABLE calls; --`; calls table intact;
+    search panel returns the seeded call with a well-formed HOMER link)                    PASS
+Live: Grafana 12.1.1 in the smoke stack provisioned all 14 dashboards, HOMER URL substituted,
+  panel queries returned the live agent's data (node_samples for pbx-dev, freeswitch_sessions).
+$ MONITORING_INTEGRATION=1 go test -count=1 -v -run TestCapacityReport ./tests/integration/
+  stepped run 1/2/3/4 CPS (planned), last step degraded on purpose (only 3 CPS offered,
+  25% 503, D_Create 400 ms, 4% loss), replayed through agent -> ingestion -> JetStream -> processor:
+  carried CPS in 1.000 / 2.000 / 3.000 / 3.000 (exact)
+  knee: point 3 - carried 3.00 < 95% of planned 4.00; 5xx/timeout 25%; D_Create P99 400 ms > 2x 20 ms;
+        ASR -25 pts; RTP loss 4% > 1%
+  signaling capacity 3.00 CPS, media capacity 88.2 concurrent; text/csv/json/svg outputs written  PASS
+$ go test ./internal/report/   (knee, separate signaling/media limits, profile parsing, renderers,
+                                unknown threshold keys refused)                                   PASS
+Regression: TestAccuracy, TestAccuracyTestTraffic, TestMigrationsAndPartitions, TestHEPFlow,
+  TestPipelineEndToEnd, TestDuplicatesAndPartialBatches all PASS in the same run.
+```
+Limits stated in the report itself: jitter is not aggregated per slot in Phase 1
+(media capacity uses loss and MOS P05); retransmission rate lives in sip-kpi's
+Prometheus metrics, not kpi_slots. Gate: **PASSED**.

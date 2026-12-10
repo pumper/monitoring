@@ -42,6 +42,7 @@ type Config struct {
 	BackoffBase   time.Duration // default 200ms
 	BackoffMax    time.Duration // default 10s
 	CAFile        string        // optional custom CA
+	ServerName    string        // optional TLS server name (when URL uses an IP address)
 	InsecureHTTP  bool          // allow http:// (tests only)
 }
 
@@ -109,7 +110,7 @@ type Sender struct {
 // New builds a sender.
 func New(cfg Config, q *queue.Queue, log *slog.Logger) (*Sender, error) {
 	cfg.defaults()
-	tlsCfg := &tls.Config{MinVersion: tls.VersionTLS12}
+	tlsCfg := &tls.Config{MinVersion: tls.VersionTLS12, ServerName: cfg.ServerName}
 	if cfg.CAFile != "" {
 		pem, err := os.ReadFile(cfg.CAFile)
 		if err != nil {
@@ -269,6 +270,9 @@ func (s *Sender) post(ctx context.Context, batchID string, items []queue.Item, e
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.cfg.URL, &buf)
 	if err != nil {
 		return permanentError{err.Error()}
+	}
+	if s.cfg.ServerName != "" {
+		req.Host = s.cfg.ServerName // virtual-host routing at the reverse proxy
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Content-Encoding", "gzip")

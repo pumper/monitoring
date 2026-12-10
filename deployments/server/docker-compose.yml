@@ -54,6 +54,7 @@ services:
     ports: ["443:443", "80:80"]
     environment:
       MONITORING_DOMAIN: ${MONITORING_DOMAIN:?set MONITORING_DOMAIN}
+      CADDY_TLS: ${CADDY_TLS:?set CADDY_TLS to an ACME e-mail or "internal"}
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
@@ -71,8 +72,8 @@ services:
   nats:
     <<: *restart
     image: nats:2.11.8-alpine
-    command: ["-js", "-sd", "/data", "-m", "8222", "--max_payload", "8MB"]
-    volumes: [nats_data:/data]
+    command: ["nats-server", "--config", "/etc/nats/monitoring.conf"]
+    volumes: [nats_data:/data, ./nats/nats.conf:/etc/nats/monitoring.conf:ro]
     networks: [backend, metrics]
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8222/healthz?js-enabled-only=true"]
@@ -92,6 +93,9 @@ services:
     volumes:
       - pg_data:/var/lib/postgresql/data
       - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+      - ./postgres/entrypoint.sh:/usr/local/bin/monitoring-entrypoint.sh:ro
+    tmpfs: [/run/monitoring-init]
+    entrypoint: ["/usr/local/bin/monitoring-entrypoint.sh"]
     command: ["postgres", "-c", "shared_buffers=1GB", "-c", "max_wal_size=4GB", "-c", "checkpoint_timeout=15min",
               "-c", "synchronous_commit=off", "-c", "work_mem=32MB", "-c", "max_connections=100"]
     networks: [backend, metrics]
@@ -115,7 +119,7 @@ services:
       INGEST_TOKENS_FILE: /run/secrets/ingest_tokens
       API_DATABASE_URL_FILE: /run/secrets/api_dsn
       API_TOKENS_FILE: /run/secrets/api_tokens
-      HOMER_PUBLIC_URL: https://${MONITORING_DOMAIN}/homer
+      HOMER_PUBLIC_URL: https://homer.${MONITORING_DOMAIN}
       HOMER_RETENTION: ${HOMER_RETENTION_HOURS:-72}h
       PRIVACY_MODE: ${PRIVACY_MODE:-masked}
     secrets: [ingest_tokens, api_dsn, api_tokens]
@@ -180,7 +184,9 @@ services:
     image: ghcr.io/sipcapture/heplify-server:1.60.11
     entrypoint: ["/bin/sh", "/etc/heplify-server/entrypoint.sh"]
     environment:
-      HEPLIFYSERVER_HEPADDR: ""
+      # An empty value does not disable the UDP listener (verified); bind it to
+      # loopback inside the container so it is unreachable.
+      HEPLIFYSERVER_HEPADDR: 127.0.0.1:9060
       HEPLIFYSERVER_HEPTCPADDR: ""
       HEPLIFYSERVER_HEPTLSADDR: 0.0.0.0:9061
       HEPLIFYSERVER_TLSCERTFILE: /run/secrets/hep_tls_cert
@@ -226,7 +232,6 @@ services:
       DB_HOMER_DATA: homer_data
       DB_KEEPALIVE: "true"
       HOMER_LOGLEVEL: info
-      HTTP_PATH: /homer
       PROM_HOST: prometheus
       PROM_PORT: "9090"
     entrypoint: ["/bin/bash", "-c", "export DB_PASS=\"$$(cat /run/secrets/homer_db_password)\" HOMER_FORCE_PASSWORD=\"$$(cat /run/secrets/homer_admin_password)\" PROVISIONED_USERS_PASS=\"$$(cat /run/secrets/homer_admin_password)\"; exec /docker-entrypoint.sh /homer-app -webapp-config-path=/usr/local/homer/etc"]
@@ -276,7 +281,7 @@ services:
     <<: *restart
     image: prom/prometheus:v3.5.0
     command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus",
-              "--storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-90d}", "--web.enable-lifecycle=false",
+              "--storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-90d}",
               "--web.external-url=https://${MONITORING_DOMAIN}/prometheus/", "--web.route-prefix=/"]
     volumes:
       - ./prometheus:/etc/prometheus:ro
@@ -308,6 +313,8 @@ services:
   grafana:
     <<: *restart
     image: grafana/grafana:12.1.1
+    entrypoint: ["/bin/sh", "/usr/local/bin/monitoring-entrypoint.sh"]
+    tmpfs: ["/run/grafana-dashboards:uid=472,gid=0,mode=0750"]
     environment:
       GF_SERVER_ROOT_URL: https://${MONITORING_DOMAIN}/grafana/
       GF_SERVER_SERVE_FROM_SUB_PATH: "true"
@@ -319,11 +326,12 @@ services:
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       GRAFANA_RO_PASSWORD_FILE: /run/secrets/grafana_ro_password
-      HOMER_PUBLIC_URL: https://${MONITORING_DOMAIN}/homer
+      HOMER_PUBLIC_URL: https://homer.${MONITORING_DOMAIN}
     secrets: [grafana_admin_password, grafana_ro_password]
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ./grafana/dashboards:/etc/grafana/dashboards-src:ro
+      - ./grafana/entrypoint.sh:/usr/local/bin/monitoring-entrypoint.sh:ro
       - grafana_data:/var/lib/grafana
     networks: [edge, metrics, backend]
     depends_on: [prometheus, postgres]

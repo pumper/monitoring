@@ -38,8 +38,8 @@ func LoadReadTokens(path string) (*ReadTokens, error) {
 	if err != nil {
 		return nil, err
 	}
-	if st.Mode().Perm()&0o077 != 0 && os.Getenv("MONITORING_ALLOW_LOOSE_SECRET_PERMS") != "1" {
-		return nil, fmt.Errorf("%s must be mode 0600", path)
+	if st.Mode().Perm()&0o022 != 0 && os.Getenv("MONITORING_ALLOW_LOOSE_SECRET_PERMS") != "1" {
+		return nil, fmt.Errorf("%s must not be group- or world-writable", path)
 	}
 	b, err := os.ReadFile(path)
 	if err != nil {

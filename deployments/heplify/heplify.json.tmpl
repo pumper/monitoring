@@ -52,7 +52,12 @@
     }
   ],
   "log_settings": { "active": true, "level": "warn", "stdout": true, "json": true, "log_payload": false },
-  "protocol": [],
+  "protocol": [
+    {"name": "SIP", "min_port": ${SIP_MIN_PORT}, "max_port": ${SIP_MAX_PORT}, "protocol": ["udp", "tcp"],
+     "description": "FreeSWITCH SIP ports; the socket bpf_filter narrows to the exact ports"},
+    {"name": "RTCP", "min_port": ${RTP_MIN_PORT}, "max_port": ${RTP_MAX_PORT}, "protocol": ["udp"],
+     "description": "RTCP (only present if the PBX enables RTCP, see docs/pbx-requirements.md)"}
+  ],
   "sip_settings": {
     "discard_methods": ${HEPLIFY_CAPTURE_DISCARD_METHODS_JSON},
     "deduplicate": false

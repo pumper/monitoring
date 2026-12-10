@@ -12,6 +12,25 @@ type Metrics struct {
 	eventAge       prometheus.Gauge
 	slotRecomputes prometheus.Counter
 
+	// Call KPI counters (incremented once per call, at its first
+	// finalization). Labels: node_id, gateway_in, gateway_out (capped to the
+	// configured gateway set, others "other"), call_type, traffic_class.
+	KCalls        *prometheus.CounterVec // + outcome: answered, failed, blocked
+	KBids         *prometheus.CounterVec
+	KSeizures     *prometheus.CounterVec
+	KAnswered     *prometheus.CounterVec // seizure answered
+	KBidsAnswered *prometheus.CounterVec
+	KInv          *prometheus.CounterVec // invites by class: total, 3xx, 200, seer, isa, ner
+	KEligible     *prometheus.CounterVec
+	KBlocked      *prometheus.CounterVec   // + reason
+	KCodes        *prometheus.CounterVec   // + code_class, producer
+	KDelay        *prometheus.HistogramVec // + kind: d_create, srd, pdd, answer
+	KHold         *prometheus.HistogramVec // + kind: aht, act (seconds)
+	KMOS          *prometheus.HistogramVec
+	KRTP          *prometheus.CounterVec // + dir, kind: expected, lost
+	KMedia        *prometheus.CounterVec // + media: relayed, bypassed, no_stats
+	KOccupancy    *prometheus.CounterVec // + kind: in, out, bridged (seconds, added at finalization)
+
 	// Node and agent gauges from HEARTBEAT / fs_status / agent_status.
 	FSSessions, FSMaxSessions, FSSPS, FSSPSLimit, FSIdleCPU *prometheus.GaugeVec
 	GatewayUp, GatewayRegistered, GatewayPingMs             *prometheus.GaugeVec
@@ -34,7 +53,30 @@ func gv(name, help string, labels ...string) *prometheus.GaugeVec {
 
 // NewMetrics registers processor metrics.
 func NewMetrics(reg prometheus.Registerer) *Metrics {
+	kl := []string{"node_id", "gateway_in", "gateway_out", "call_type", "traffic_class"}
+	cv := func(name, help string, extra ...string) *prometheus.CounterVec {
+		return prometheus.NewCounterVec(prometheus.CounterOpts{Name: name, Help: help}, append(append([]string{}, kl...), extra...))
+	}
+	hv := func(name, help string, b []float64, extra ...string) *prometheus.HistogramVec {
+		return prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: name, Help: help, Buckets: b}, append(append([]string{}, kl...), extra...))
+	}
 	m := &Metrics{
+		KCalls:        cv("pbx_calls_total", "Finalized calls.", "outcome"),
+		KBids:         cv("pbx_bids_total", "Inbound bids (initial INVITE on an inbound trunk, from ESL A-leg)."),
+		KSeizures:     cv("pbx_seizures_total", "Outbound seizures (B-leg INVITE sent on a gateway)."),
+		KAnswered:     cv("pbx_seizures_answered_total", "Answered seizures (final 2xx on the outbound INVITE)."),
+		KBidsAnswered: cv("pbx_bids_answered_total", "Answered bids."),
+		KInv:          cv("pbx_invites_total", "Outbound INVITE outcome counters for SER/SEER/ISA/NER (class: total, 3xx, 200, seer, isa, ner).", "class"),
+		KEligible:     cv("pbx_forward_eligible_total", "A-leg calls eligible for forwarding."),
+		KBlocked:      cv("pbx_internal_blocked_total", "Eligible A-leg calls without a B-leg, by reason.", "reason"),
+		KCodes:        cv("pbx_final_responses_total", "Final response class by producer.", "code_class", "producer"),
+		KDelay:        hv("pbx_signaling_delay_ms", "Signaling delays from ESL: d_create, srd, pdd, answer.", []float64{5, 10, 20, 50, 100, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 5000, 10000, 20000, 30000}, "kind"),
+		KHold:         hv("pbx_holding_seconds", "AHT (release - outbound INVITE) and ACT (release - answer).", []float64{1, 5, 10, 20, 30, 60, 90, 120, 180, 300, 600, 1200, 3600}, "kind"),
+		KMOS:          hv("pbx_call_mos", "Worst-direction E-model MOS per relayed call.", []float64{1.5, 2, 2.5, 3, 3.25, 3.5, 3.75, 4, 4.1, 4.2, 4.3, 4.4, 4.5}),
+		KRTP:          cv("pbx_rtp_packets_total", "RTP packets per direction (a = from caller side, b = from callee side): expected, lost.", "dir", "kind"),
+		KMedia:        cv("pbx_media_calls_total", "Answered calls by media handling: relayed, bypassed, no_stats.", "media"),
+		KOccupancy:    cv("pbx_occupancy_seconds_total", "Channel occupancy added at call finalization (in, out, bridged). Slot-accurate Erlang is in PostgreSQL kpi_slots.", "kind"),
+
 		events:         prometheus.NewCounterVec(prometheus.CounterOpts{Name: "monitoring_processor_events_total", Help: "Events processed by type and result (new, duplicate, too_old)."}, []string{"event_type", "result"}),
 		errors:         prometheus.NewCounterVec(prometheus.CounterOpts{Name: "monitoring_processor_errors_total", Help: "Processor errors by stage."}, []string{"stage"}),
 		calls:          prometheus.NewCounterVec(prometheus.CounterOpts{Name: "monitoring_processor_calls_finalized_total", Help: "Call finalizations (re-finalizations included)."}, []string{"call_type", "traffic_class"}),
@@ -77,6 +119,8 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 		GroupProcs:      gv("host_process_group_processes", "Processes in the group.", "node_id", "group"),
 	}
 	if reg != nil {
+		reg.MustRegister(m.KCalls, m.KBids, m.KSeizures, m.KAnswered, m.KBidsAnswered, m.KInv, m.KEligible, m.KBlocked,
+			m.KCodes, m.KDelay, m.KHold, m.KMOS, m.KRTP, m.KMedia, m.KOccupancy)
 		reg.MustRegister(m.events, m.errors, m.calls, m.lag, m.eventAge, m.slotRecomputes,
 			m.FSSessions, m.FSMaxSessions, m.FSSPS, m.FSSPSLimit, m.FSIdleCPU,
 			m.GatewayUp, m.GatewayRegistered, m.GatewayPingMs, m.GatewayCalls, m.GatewayFlaps,
