@@ -32,14 +32,14 @@ Networks `backend`, `homer` and `metrics` are `internal: true`; only `caddy`
 ## 2. Environment file
 
 ```bash
-cp .env.example deployments/server/.env
+cp deployments/server/.env.example deployments/server/.env
 vi deployments/server/.env
 ```
 
 | Variable | Meaning (default in `.env.example` / compose) |
 |---|---|
-| `MONITORING_DOMAIN` | public name; required |
-| `CADDY_TLS` | ACME contact e-mail (public certificates) or `internal` (Caddy's private CA, tests/air-gapped); required |
+| `MONITORING_DOMAIN` | server host name; required. Example default `monitor.internal` works without a real domain (map it to the server IP in `/etc/hosts` on the PBX host and admin machines) |
+| `CADDY_TLS` | `internal` (Caddy's private CA; example default, needed without a public domain) or an ACME contact e-mail (public certificates); required |
 | `PBX_HEP_ALLOWLIST` | PBX public addresses allowed to send HEP. **Not read by compose**; apply it in the host firewall ([firewall.md](firewall.md)) and in `hep_allow` of `deployments/server/sip-kpi.yaml` |
 | `HOMER_RETENTION_HOURS` | raw SIP retention in HOMER (72) |
 | `HOMER_DISCARD_METHODS` | methods not stored in HOMER (`OPTIONS,REGISTER,SUBSCRIBE,NOTIFY`); also given to sip-kpi |
@@ -163,7 +163,7 @@ sip-kpi `127.0.0.1:19063`, prometheus `127.0.0.1:19090`, grafana
 
 ```bash
 cd deployments/server
-docker compose -p montest -f docker-compose.yml -f docker-compose.test.yml --env-file ../../.env.example up -d
+docker compose -p montest -f docker-compose.yml -f docker-compose.test.yml --env-file .env.example up -d
 ```
 
 For the smoke test recorded in [PROGRESS.md](PROGRESS.md) (M4), the agent used
@@ -171,7 +171,7 @@ For the smoke test recorded in [PROGRESS.md](PROGRESS.md) (M4), the agent used
 Repository-level validation:
 
 ```bash
-make compose-config      # docker compose --env-file ../../.env.example config -q
+make compose-config      # docker compose --env-file .env.example config -q
 make promtool            # Prometheus config, rules and rule unit tests
 ```
 

@@ -1,6 +1,6 @@
 # Local smoke-test override: no public ports (the host already uses 80/443),
 # everything on 127.0.0.1 high ports. Usage:
-#   docker compose -p montest -f docker-compose.yml -f docker-compose.test.yml --env-file ../../.env.example up -d
+#   docker compose -p montest -f docker-compose.yml -f docker-compose.test.yml --env-file .env.example up -d
 services:
   caddy:
     ports: !override ["127.0.0.1:18443:443"]

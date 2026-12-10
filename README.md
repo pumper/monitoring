@@ -36,7 +36,7 @@ repository. Replace `monitor.example.com` and `pbx-01` with your own values.
 ### 1. Server (monitoring host)
 
 ```bash
-cp .env.example deployments/server/.env      # then edit MONITORING_DOMAIN, CADDY_TLS, alert settings
+cp deployments/server/.env.example deployments/server/.env   # then edit MONITORING_DOMAIN, CADDY_TLS, alert settings
 scripts/init-secrets.sh                      # creates deployments/server/secrets/* (never overwrites)
 scripts/make-test-ca.sh monitor.example.com  # TEST ONLY: private CA + HEP TLS cert/key; use a real cert in production
 scripts/new-agent-token.sh pbx-01            # prints the agent token ONCE; stores only its SHA-256
@@ -80,7 +80,7 @@ For a local smoke test, `docker-compose.test.yml` moves every port to
 `127.0.0.1` high ports:
 
 ```bash
-docker compose -p montest -f docker-compose.yml -f docker-compose.test.yml --env-file ../../.env.example up -d
+docker compose -p montest -f docker-compose.yml -f docker-compose.test.yml --env-file .env.example up -d
 ```
 
 ### 2. Agent (PBX host, native systemd service)

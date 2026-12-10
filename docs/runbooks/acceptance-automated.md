@@ -92,7 +92,7 @@ Compose commands run in `deployments/server`. A test stack on loopback ports
 (see [../deployment.md](../deployment.md), "Local smoke test"):
 
 ```bash
-cp .env.example /tmp/montest.env      # set MONITORING_DOMAIN=monitor.test and CADDY_TLS=internal in it
+cp deployments/server/.env.example /tmp/montest.env      # set MONITORING_DOMAIN=monitor.test and CADDY_TLS=internal in it
 scripts/init-secrets.sh
 scripts/make-test-ca.sh monitor.test
 scripts/new-agent-token.sh a3-node     # prints the token once

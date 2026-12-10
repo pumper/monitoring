@@ -36,7 +36,7 @@ promtool:
 	docker run --rm -v $(CURDIR)/deployments/server/prometheus:/p:ro -w /p/tests --entrypoint promtool $(PROM_IMAGE) test rules /p/tests/rules_test.yml
 
 compose-config:
-	cd deployments/server && docker compose --env-file ../../.env.example config -q
+	cd deployments/server && docker compose --env-file .env.example config -q
 
 # Integration tests that need docker (postgres, nats, homer).
 integration:
