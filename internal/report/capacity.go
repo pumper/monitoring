@@ -143,7 +143,10 @@ type Point struct {
 	Rate5xxPct           *float64 `json:"rate_5xx_pct"`
 	TimeoutPct           *float64 `json:"timeout_408_pct"`
 	FailurePct           *float64 `json:"failure_pct"`
-	RetransPct           *float64 `json:"retransmission_pct"` // not available from kpi_slots (sip-kpi is Prometheus only)
+	RetransPct           *float64 `json:"retransmission_pct"` // retransmitted SIP messages / all SIP messages (sip_kpi_windows); nil = sip-kpi wrote nothing
+	RTCPLossPct          *float64 `json:"rtcp_loss_pct"`      // mean RTCP fraction_lost over SR/RR report blocks; nil = no RTCP seen
+	RTCPLossMaxPct       *float64 `json:"rtcp_loss_max_pct"`
+	RTCPReports          float64  `json:"rtcp_reports"`
 	LossPct              *float64 `json:"rtp_loss_pct"`
 	MOSP05               *float64 `json:"mos_p05"`
 	JitterMs             *float64 `json:"jitter_ms"` // worst-direction RMS jitter P95 (FreeSWITCH interarrival variance rooted)
@@ -162,9 +165,20 @@ type HostSample struct {
 	SessionsMax *float64
 }
 
+// SIPWindow is one sip_kpi_windows row.
+type SIPWindow struct {
+	Start       time.Time
+	Len         int
+	Messages    int64
+	Retrans     int64
+	RTCPReports int64
+	RTCPLossSum float64
+	RTCPLossMax float64
+}
+
 // BuildPoints derives one point per slot. slots must be totals rows of the
-// run's traffic (test_run).
-func BuildPoints(run Run, slots []*kpi.Slot, host []HostSample) []Point {
+// run's traffic (test_run). sip may be nil.
+func BuildPoints(run Run, slots []*kpi.Slot, host []HostSample, sip []SIPWindow) []Point {
 	sort.Slice(slots, func(i, j int) bool { return slots[i].Key.Start.Before(slots[j].Key.Start) })
 	var pts []Point
 	for _, s := range slots {
@@ -215,6 +229,26 @@ func BuildPoints(run Run, slots []*kpi.Slot, host []HostSample) []Point {
 		p.MOSP05 = d.MOSP05
 		p.JitterMs = d.P95["jitter_ms"]
 		end := s.Key.Start.Add(time.Duration(s.Key.Len) * time.Second)
+		var msgs, retr, rep int64
+		var lossSum, lossMax float64
+		for _, w := range sip {
+			if w.Start.Before(s.Key.Start) || !w.Start.Before(end) {
+				continue
+			}
+			msgs += w.Messages
+			retr += w.Retrans
+			rep += w.RTCPReports
+			lossSum += w.RTCPLossSum
+			lossMax = math.Max(lossMax, w.RTCPLossMax)
+		}
+		if msgs > 0 {
+			p.RetransPct = pct(float64(retr), float64(msgs))
+		}
+		if rep > 0 {
+			p.RTCPReports = float64(rep)
+			p.RTCPLossPct = ptr(100 * lossSum / float64(rep))
+			p.RTCPLossMaxPct = ptr(100 * lossMax)
+		}
 		var cpuSum, memSum float64
 		var cpuN, memN int
 		for _, h := range host {
@@ -388,7 +422,7 @@ func Analyze(run Run, pts []Point, th Thresholds) Result {
 	if r.KneeIndex != nil && *r.KneeIndex == 0 {
 		r.Notes = append(r.Notes, "the first point already violates a threshold: lower the starting load or check thresholds")
 	}
-	r.Notes = append(r.Notes, "planned values are the owner's plan, not measurements; retransmission rate is not in kpi_slots (see the SIP transactions dashboard)")
+	r.Notes = append(r.Notes, "planned values are the owner's plan, not measurements; retransmission and RTCP figures come from sip-kpi windows (sip_kpi_windows) and are empty when sip-kpi wrote nothing in a slot")
 	return r
 }
 
@@ -449,5 +483,9 @@ func Capacity(ctx context.Context, pool *pgxpool.Pool, runID int64, slotLen int,
 	if err != nil {
 		return Result{}, err
 	}
-	return Analyze(run, BuildPoints(run, slots, host), th), nil
+	sip, err := LoadSIPWindows(ctx, pool, run, node)
+	if err != nil {
+		return Result{}, err
+	}
+	return Analyze(run, BuildPoints(run, slots, host, sip), th), nil
 }

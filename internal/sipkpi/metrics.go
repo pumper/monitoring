@@ -19,6 +19,7 @@ type metrics struct {
 	txGauge         prometheus.Gauge
 	srcGauge        prometheus.Gauge
 	HEPPackets      *prometheus.CounterVec // listener, result
+	rtcp            *prometheus.CounterVec // kind
 }
 
 var delayBuckets = []float64{1, 2, 5, 10, 20, 50, 100, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 5000, 10000, 20000, 32000}
@@ -56,12 +57,14 @@ func newMetrics(reg prometheus.Registerer) *metrics {
 			[]string{"category"}),
 		txGauge:  prometheus.NewGauge(prometheus.GaugeOpts{Name: "sipkpi_transactions", Help: "Open transactions tracked."}),
 		srcGauge: prometheus.NewGauge(prometheus.GaugeOpts{Name: "sipkpi_sources", Help: "Sources tracked."}),
+		rtcp: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "sipkpi_rtcp_total",
+			Help: "RTCP SR/RR report blocks received over HEP type 5."}, []string{"kind"}),
 		HEPPackets: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "sipkpi_hep_packets_total",
 			Help: "HEP packets received by listener and result."}, []string{"listener", "result"}),
 	}
 	if reg != nil {
 		reg.MustRegister(m.messages, m.responses, m.initialInvites, m.retrans, m.dupFinal, m.timeouts, m.delay, m.optionsRTT,
-			m.orphanResponses, m.ignored, m.dropped, m.unknownInvites, m.sourceEvents, m.txGauge, m.srcGauge, m.HEPPackets)
+			m.orphanResponses, m.ignored, m.dropped, m.unknownInvites, m.sourceEvents, m.txGauge, m.srcGauge, m.HEPPackets, m.rtcp)
 	}
 	return m
 }

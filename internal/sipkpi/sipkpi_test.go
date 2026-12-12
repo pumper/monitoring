@@ -2,6 +2,7 @@ package sipkpi
 
 import (
 	"bytes"
+	"fmt"
 	"math/rand/v2"
 	"net/netip"
 	"reflect"
@@ -154,6 +155,13 @@ func TestTransactionKPIs(t *testing.T) {
 	eq("dup final", testutil.ToFloat64(m.dupFinal.WithLabelValues("INVITE", "carrier1", "in")), 1)
 	eq("timeouts", testutil.ToFloat64(m.timeouts.WithLabelValues("INVITE", "carrier1", "out")), 1)
 	eq("503 by pbx", testutil.ToFloat64(m.responses.WithLabelValues("INVITE", "503", "5xx", "pbx", "carrier1", "in")), 1)
+	w := c.FlushKPI()
+	eq("window retransmissions", float64(w.Retransmissions), 2)
+	eq("window dup final", float64(w.DupFinal), 1)
+	eq("window timeouts", float64(w.Timeouts), 1)
+	if w.Messages < 10 || c.FlushKPI().Messages != 0 {
+		t.Errorf("window messages %d (flush must reset)", w.Messages)
+	}
 	eq("keepalive ignored", testutil.ToFloat64(m.ignored.WithLabelValues("keepalive")), 1)
 	eq("malformed ignored", testutil.ToFloat64(m.ignored.WithLabelValues("malformed")), 1)
 	if n := testutil.CollectAndCount(m.optionsRTT); n != 1 {
@@ -269,4 +277,30 @@ func fmtInt(i int) string {
 		i /= 10
 	}
 	return string(b)
+}
+
+func TestRTCPReportsCountedPerWindow(t *testing.T) {
+	c, _ := newTestCollector()
+	body := func(typ int, frac, jit int) []byte {
+		return []byte(fmt.Sprintf(`{"type":%d,"report_blocks":[{"fraction_lost":%d,"ia_jitter":%d}]}`, typ, frac, jit))
+	}
+	rt := func(b []byte) *Packet {
+		p := pkt(carrierAddr, pbxAddr, time.Now(), b)
+		p.ProtoType = 5
+		return p
+	}
+	c.Ingest(rt(body(201, 0, 4)))
+	c.Ingest(rt(body(200, 64, 40))) // 64/256 = 25 %
+	c.Ingest(rt(body(202, 0, 0)))   // SDES: not a report
+	c.Ingest(rt([]byte("not json")))
+	w := c.FlushKPI()
+	if w.RTCPReports != 2 || w.RTCPLossSum != 0.25 || w.RTCPLossMax != 0.25 || w.RTCPJitterSum != 44 || w.RTCPJitterMax != 40 {
+		t.Fatalf("window %+v", w)
+	}
+	if got := testutil.ToFloat64(c.m.ignored.WithLabelValues("rtcp_unparsed")); got != 2 {
+		t.Fatalf("rtcp_unparsed %v", got)
+	}
+	if got := testutil.ToFloat64(c.m.ignored.WithLabelValues("not_sip")); got != 0 {
+		t.Fatalf("RTCP counted as not_sip: %v", got)
+	}
 }

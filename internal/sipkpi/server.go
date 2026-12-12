@@ -236,11 +236,14 @@ func (w *TopNWriter) Run(ctx context.Context) {
 // Write flushes once.
 func (w *TopNWriter) Write(ctx context.Context, now time.Time) error {
 	es := w.C.Flush(now)
+	start := now.Truncate(w.C.cfg.Window).Add(-w.C.cfg.Window)
+	if err := WriteKPIWindow(ctx, w.Pool, w.Node, start, w.C.cfg.Window, w.C.FlushKPI()); err != nil {
+		return err
+	}
 	if len(es) == 0 || w.Pool == nil {
 		return nil
 	}
 	win := int(w.C.cfg.Window / time.Second)
-	start := now.Truncate(w.C.cfg.Window).Add(-w.C.cfg.Window)
 	b := &pgx.Batch{}
 	for _, e := range es {
 		b.Queue(`INSERT INTO sip_sources (window_start, window_len, node_id, source_ip, category, count) VALUES ($1,$2,$3,$4,$5,$6)

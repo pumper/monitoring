@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/pumper/monitoring/internal/kpi"
 )
 
 func pt(cps, carried, blk, fail, dc99, loss, mos, conc float64) Point {
@@ -148,5 +150,23 @@ func TestShippedThresholdsEqualDefaults(t *testing.T) {
 	}
 	if th != DefaultThresholds() {
 		t.Fatalf("config/capacity-thresholds.yaml %+v != defaults %+v", th, DefaultThresholds())
+	}
+}
+
+func TestBuildPointsSIPWindows(t *testing.T) {
+	t0 := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
+	run := Run{Start: t0, End: t0.Add(10 * time.Minute)}
+	s := kpi.NewSlot(kpi.Key{Start: t0, Len: 300})
+	s2 := kpi.NewSlot(kpi.Key{Start: t0.Add(5 * time.Minute), Len: 300})
+	sip := []SIPWindow{
+		{Start: t0, Len: 60, Messages: 900, Retrans: 9, RTCPReports: 2, RTCPLossSum: 0.1, RTCPLossMax: 0.08},
+		{Start: t0.Add(time.Minute), Len: 60, Messages: 100, Retrans: 1, RTCPReports: 2, RTCPLossSum: 0.3, RTCPLossMax: 0.25},
+	}
+	pts := BuildPoints(run, []*kpi.Slot{s, s2}, nil, sip)
+	if p := pts[0]; p.RetransPct == nil || *p.RetransPct != 1 || p.RTCPLossPct == nil || *p.RTCPLossPct != 10 || *p.RTCPLossMaxPct != 25 || p.RTCPReports != 4 {
+		t.Fatalf("slot 0: %+v", p)
+	}
+	if p := pts[1]; p.RetransPct != nil || p.RTCPLossPct != nil {
+		t.Fatalf("slot without sip-kpi data must be nil, not 0: %+v", p)
 	}
 }

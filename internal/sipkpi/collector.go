@@ -90,6 +90,7 @@ type Collector struct {
 	m         *metrics
 	now       func() time.Time
 	window    *windowAgg
+	kpi       KPIWindow // totals for sip_kpi_windows (see kpiwindow.go)
 }
 
 type txOrder struct {
@@ -164,6 +165,10 @@ func (c *Collector) producer(src netip.Addr) string {
 
 // Ingest processes one HEP packet.
 func (c *Collector) Ingest(p *Packet) {
+	if p.ProtoType == 5 {
+		c.ingestRTCP(p)
+		return
+	}
 	if p.ProtoType != 1 {
 		c.m.ignored.WithLabelValues("not_sip").Inc()
 		return
@@ -191,6 +196,7 @@ func (c *Collector) Ingest(p *Packet) {
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.kpi.Messages++
 	c.evict(now)
 	src := p.Src.Addr()
 	if m.IsRequest {
@@ -223,6 +229,7 @@ func (c *Collector) request(m *Msg, p *Packet, now time.Time, gw, dir, meth stri
 	if t != nil {
 		t.reqCount++
 		c.m.retrans.WithLabelValues("request", meth, gw, dir).Inc()
+		c.kpi.Retransmissions++
 		return
 	}
 	if len(c.txs) >= c.cfg.MaxTransactions {
@@ -274,7 +281,9 @@ func (c *Collector) response(m *Msg, p *Packet, now time.Time, gw, dir, meth str
 	t.responses[m.Code]++
 	if t.responses[m.Code] > 1 {
 		c.m.retrans.WithLabelValues("response", meth, gw, dir).Inc()
+		c.kpi.Retransmissions++
 		if m.Code >= 200 {
+			c.kpi.DupFinal++
 			c.m.dupFinal.WithLabelValues(meth, gw, dir).Inc()
 		}
 		return
@@ -350,6 +359,7 @@ func (c *Collector) evict(now time.Time) {
 		if t != nil {
 			if t.final == 0 {
 				c.m.timeouts.WithLabelValues(MethodLabel(o.k.method), t.gateway, t.direction).Inc()
+				c.kpi.Timeouts++
 			}
 			delete(c.txs, o.k)
 		}

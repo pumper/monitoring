@@ -102,3 +102,22 @@ func LoadHost(ctx context.Context, pool *pgxpool.Pool, run Run, node string) ([]
 	}
 	return out, rows.Err()
 }
+
+// LoadSIPWindows reads the sip-kpi windows that start inside the run.
+func LoadSIPWindows(ctx context.Context, pool *pgxpool.Pool, run Run, node string) ([]SIPWindow, error) {
+	rows, err := pool.Query(ctx, `SELECT window_start, window_len, messages, retransmissions, rtcp_reports, rtcp_loss_sum, rtcp_loss_max
+		FROM sip_kpi_windows WHERE window_start >= $1 AND window_start < $2 AND ($3 = '' OR node_id = $3)`, run.Start, run.End, node)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []SIPWindow
+	for rows.Next() {
+		var w SIPWindow
+		if err := rows.Scan(&w.Start, &w.Len, &w.Messages, &w.Retrans, &w.RTCPReports, &w.RTCPLossSum, &w.RTCPLossMax); err != nil {
+			return nil, err
+		}
+		out = append(out, w)
+	}
+	return out, rows.Err()
+}

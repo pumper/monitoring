@@ -26,6 +26,16 @@ if [ -n "${TRUNK_PEERS:-}" ]; then
   done
   bpf="($bpf and ($peers))"
 fi
+# RTCP (RFC 3550): version 2, packet type 200-204 (SR/RR/SDES/BYE/APP) in the second
+# payload byte, on the RTP port range. Matched in the kernel so RTP media itself
+# never reaches heplify. Needs RTP_MIN_PORT/RTP_MAX_PORT (defaults below).
+RTP_MIN_PORT="${RTP_MIN_PORT:-16384}"; RTP_MAX_PORT="${RTP_MAX_PORT:-32768}"
+[[ "$RTP_MIN_PORT" =~ ^[0-9]{1,5}$ && "$RTP_MAX_PORT" =~ ^[0-9]{1,5}$ ]] || { echo "bad rtp port range" >&2; exit 1; }
+if [ "${CAPTURE_RTCP:-true}" = "true" ]; then
+  rtcp="(udp and portrange $RTP_MIN_PORT-$RTP_MAX_PORT and (udp[8] & 0xc0) = 0x80 and udp[9] >= 200 and udp[9] <= 204)"
+  if [ -n "${peers:-}" ]; then rtcp="($rtcp and ($peers))"; fi
+  bpf="($bpf) or $rtcp"
+fi
 # Keep non-first IP fragments of large UDP SIP messages (they carry no ports);
 # heplify reassembles them (ipfragments=true).
 bpf="$bpf or (ip[6:2] & 0x1fff != 0)"
@@ -35,7 +45,6 @@ if [ -n "${HEPLIFY_CAPTURE_DISCARD_METHODS:-}" ]; then
 fi
 SIP_MIN_PORT=$(for p in $SIP_PORTS; do echo "$p"; done | sort -n | head -1)
 SIP_MAX_PORT=$(for p in $SIP_PORTS; do echo "$p"; done | sort -n | tail -1)
-RTP_MIN_PORT="${RTP_MIN_PORT:-16384}"; RTP_MAX_PORT="${RTP_MAX_PORT:-32768}"
 export SIP_MIN_PORT SIP_MAX_PORT RTP_MIN_PORT RTP_MAX_PORT
 export NODE_ID HEP_CAPTURE_ID MONITORING_HEP_HOST HOMER_HEP_TLS_PORT SIPKPI_HEP_TLS_PORT HEPLIFY_DEVICE
 export HEPLIFY_BPF="$bpf" HEPLIFY_CAPTURE_DISCARD_METHODS_JSON="$disc"
