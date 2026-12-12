@@ -1,13 +1,32 @@
-# PBX-side requirements (optional, NOT implemented)
+# PBX-side requirements (optional)
 
 The monitoring system makes **no change** to the PBX: it only reads ESL
 (allowlisted read-only commands) and captures SIP passively. Everything below
-would need a change on the PBX side. None is implemented, none is required for
-the system to run; the dependent KPIs are shown as "not available" (null),
-never fabricated. Each item is a request for the PBX owner to decide on, to be
-tried on a test FreeSWITCH first.
+needs a change on the PBX side. None is required for the system to run; the
+dependent KPIs are shown as "not available" (null), never fabricated.
+
+**Status (2026-12-12):** R1 and R2 were implemented in the `hosted-pbx-saas`
+repository at the PBX owner's request (changes in the working tree, tests
+pass). They are **not deployed** to any running FreeSWITCH: R1 needs a sofia
+profile restart (drops calls on that profile), R2 only a `reloadxml`. Neither is
+verified on live traffic yet; the verification steps are listed in each section.
 
 ## R1. Enable RTCP on the sofia profiles
+
+**Implemented in the PBX repo, not deployed.** `rtcp-audio-interval-msec=5000`
+added to `docker/freeswitch/conf/sip_profiles/internal.xml`, `external.xml` and to
+the generated per-gateway profile template in
+`apps/config-generator/internal/generator/xml/generator.go` (golden file
+regenerated: exactly two added lines; the pinned hashes of the static profiles in
+`gateway_relay_test.go` updated). The parameter name was **verified** in the
+running FreeSWITCH's `mod_sofia.so` (`rtcp-audio-interval-msec`) and
+`libfreeswitch` (`rtcp_audio_interval_msec`). Deploying needs the static files
+copied into the `pbx_freeswitch_config` volume (`make fs-deploy` ships dialplan
+files only) and `sofia profile <name> restart reloadxml` per profile, which drops
+the calls on that profile; generated `gw_*` profiles pick it up when
+config-generator regenerates and the profile restarts. Verify: after a test call
+`rtp_audio_rtcp_packet_count` in HANGUP_COMPLETE is above 0, and HOMER shows RTCP
+for the call.
 
 - **Why:** the profiles have no RTCP settings, so FreeSWITCH neither sends nor
   expects RTCP (`rtp_audio_rtcp_packet_count=0` in live HANGUP_COMPLETE;
@@ -34,6 +53,20 @@ tried on a test FreeSWITCH first.
   and do not need RTCP.
 
 ## R2. Correlation header between legs (X-CID or similar)
+
+**Implemented in the PBX repo, not deployed.** One guarded extension
+`export_sip_xcid` (`continue="true"`) in `docker/freeswitch/conf/dialplan/public.xml`
+and `default.xml` exports `nolocal:sip_h_X-CID=${sip_call_id}` once per call
+(`xcid_exported` guard, as `call_uuid_exported`), so every bridge from the
+channel carries it, with no change to the generated dialplan or its golden
+tests. The monitoring side is configured: `HEPLIFYSERVER_ALEGIDS=X-CID` in
+`deployments/server/docker-compose.yml`; heplify-server then uses the header
+value as the correlation id (`decoder/sip.go`), so both legs share one id.
+Deploy with `make fs-deploy` (reloadxml, no call drop). Limits: bridges that
+FreeSWITCH originates itself (mod_callcenter agent legs, bulk-call originates)
+may not inherit the exported variable; not verified. **Verify before relying on
+it:** place a call and confirm the b-leg INVITE contains `X-CID: <a-leg
+Call-ID>` and that HOMER groups both legs.
 
 - **Why:** HOMER correlates the legs of a call by Call-ID, by
   `correlation_id` (from an X-CID header or configured `AlegIDs`), or by the

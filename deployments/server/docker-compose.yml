@@ -207,6 +207,10 @@ services:
       # Safety net only: exact hour retention is enforced by homer-pruner.
       HEPLIFYSERVER_DBDROPDAYS: "4"
       HEPLIFYSERVER_DISCARDMETHOD: ${HOMER_DISCARD_METHODS:-OPTIONS,REGISTER,SUBSCRIBE,NOTIFY}
+      # Correlate the legs of a call: a message carrying an X-CID header gets that
+      # header's value as its HOMER correlation id (the PBX exports the a-leg
+      # Call-ID as X-CID, docs/pbx-requirements.md R2). Harmless without the header.
+      HEPLIFYSERVER_ALEGIDS: X-CID
       HEPLIFYSERVER_PROMADDR: 0.0.0.0:9096
       HEPLIFYSERVER_DEDUP: "false"
       HEPLIFYSERVER_LOGLVL: warning
