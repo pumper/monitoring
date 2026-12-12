@@ -30,14 +30,21 @@ func main() {
 		fmt.Fprintln(os.Stderr, "invalid configuration:", err)
 		os.Exit(2)
 	}
-	if *check {
-		fmt.Println("configuration OK")
-		return
-	}
 	lvl := slog.LevelInfo
 	_ = lvl.UnmarshalText([]byte(cfg.LogLevel))
 	log := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: lvl}))
 	a, err := agent.New(cfg, log)
+	if *check {
+		// agent.New also loads the CA file and builds the sender, so a missing
+		// or unreadable ca_file fails here (visible in ExecStartPre) instead of
+		// as a silent restart loop. It opens no sockets.
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "invalid configuration:", err)
+			os.Exit(2)
+		}
+		fmt.Println("configuration OK")
+		return
+	}
 	if err != nil {
 		log.Error("startup failed", "err", err.Error())
 		os.Exit(1)

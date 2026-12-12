@@ -261,7 +261,9 @@ func (s *Sender) sendWithRetry(ctx context.Context, items []queue.Item, extra []
 			return nil
 		}
 		s.Stats.TransportErrors.Add(1)
-		s.Stats.setError(err)
+		if ctx.Err() == nil { // a send aborted by shutdown says nothing about the server
+			s.Stats.setError(err)
+		}
 	}
 	return err
 }
