@@ -24,8 +24,9 @@ run.
   200-204; RTP media is not captured; `CAPTURE_RTCP=false` turns it off). sip-kpi
   parses HEP type 5 SR/RR report blocks and the report shows `rtcp_loss_pct`,
   `rtcp_loss_max_pct` and `rtcp_reports`. Tested in `TestRTCPReportsCountedPerWindow`
-  and `deployments/heplify/render_test.go`. **Not yet verified on live traffic**:
-  needs the new heplify config on the PBX host and the new sip-kpi image on the VM.
+  and `deployments/heplify/render_test.go`. **Verified live (2026-12-12)**: one test call
+  gave 79 RTCP packets from heplify, 79 rows in HOMER `hep_proto_5_default` and
+  58 report blocks in `sip_kpi_windows` (loss max 3.1 %, a single call).
   RTCP jitter is stored in RTP timestamp units (`rtcp_jitter_*`) and not reported,
   because the codec clock rate is not known to sip-kpi.
 - **E-model for other codecs.** A codec without parameters is no longer scored
