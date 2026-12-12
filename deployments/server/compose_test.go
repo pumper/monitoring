@@ -3,6 +3,7 @@ package server
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"gopkg.in/yaml.v3"
@@ -47,5 +48,41 @@ func TestPublishedPortsNeedANonInternalNetwork(t *testing.T) {
 	}
 	if published < 3 { // caddy 80/443, heplify-server 9061, sip-kpi 9063
 		t.Fatalf("only %d services publish ports; the check lost its inputs", published)
+	}
+}
+
+// A bind-mounted script must be started through an interpreter
+// (entrypoint: ["/bin/sh", "/path/script.sh"]), never executed directly: a
+// copy of the repository that loses file modes (scp, zip) otherwise fails with
+// "exec ...: permission denied" before the container has any log.
+func TestMountedScriptsAreNotExecutedDirectly(t *testing.T) {
+	b, err := os.ReadFile("docker-compose.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c struct {
+		Services map[string]struct {
+			Entrypoint []string `yaml:"entrypoint"`
+			Volumes    []string `yaml:"volumes"`
+		} `yaml:"services"`
+	}
+	if err := yaml.Unmarshal(b, &c); err != nil {
+		t.Fatal(err)
+	}
+	checked := 0
+	for name, s := range c.Services {
+		if len(s.Entrypoint) == 0 {
+			continue
+		}
+		checked++
+		for _, v := range s.Volumes {
+			parts := strings.Split(v, ":")
+			if len(parts) >= 2 && strings.HasPrefix(parts[0], "./") && parts[1] == s.Entrypoint[0] {
+				t.Errorf("%s runs the mounted file %s directly; use [\"/bin/sh\", %q]", name, parts[0], parts[1])
+			}
+		}
+	}
+	if checked < 4 {
+		t.Fatalf("only %d services set an entrypoint; the check lost its inputs", checked)
 	}
 }

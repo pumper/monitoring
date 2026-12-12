@@ -98,7 +98,7 @@ services:
       - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
       - ./postgres/entrypoint.sh:/usr/local/bin/monitoring-entrypoint.sh:ro
     tmpfs: [/run/monitoring-init]
-    entrypoint: ["/usr/local/bin/monitoring-entrypoint.sh"]
+    entrypoint: ["/bin/sh", "/usr/local/bin/monitoring-entrypoint.sh"]
     command: ["postgres", "-c", "shared_buffers=1GB", "-c", "max_wal_size=4GB", "-c", "checkpoint_timeout=15min",
               "-c", "synchronous_commit=off", "-c", "work_mem=32MB", "-c", "max_connections=100"]
     networks: [backend, metrics]
