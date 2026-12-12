@@ -11,3 +11,4 @@ coverage.*
 /tmp/
 .pbx-baseline
 /images/
+/deployments/heplify/heplify_linux_amd64
