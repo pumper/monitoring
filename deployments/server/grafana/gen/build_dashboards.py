@@ -308,9 +308,14 @@ DETAIL_MEDIA = """SELECT media->'a'->>'loss_pct' AS "loss % A", media->'b'->>'lo
   media->'a'->>'r_factor' AS "R A", media->'b'->>'r_factor' AS "R B", media->>'sys_loss_a_to_b_pct' AS "sys loss A->B %",
   media->>'sys_loss_b_to_a_pct' AS "sys loss B->A %", 'not measured' AS "one-way delay"
 FROM calls WHERE call_id = ${call_id:sqlstring} AND media IS NOT NULL LIMIT 1"""
-p = [table_sql("Call", DETAIL_CALL, 0, 0, h=5, links=HOMER_LINK),
-     table_sql("Legs", DETAIL_LEGS, 0, 5, h=8),
-     table_sql("Media (E-model per direction; bypassed calls have no row)", DETAIL_MEDIA, 0, 13, h=4)]
+DETAIL_RECENT = """SELECT call_id, start_at AS start, call_type, in_gateway, out_gateway, caller_number AS caller, destination_number AS destination, answered, final_sip_code AS code
+FROM calls WHERE $__timeFilter(start_at) ORDER BY start_at DESC LIMIT 20"""
+HINT = "Enter a call_id in the box above, or click a call_id in Recent calls. Nothing is shown until a call_id is set."
+p = [table_sql("Recent calls (click call_id to open it here)", DETAIL_RECENT, 0, 0, h=7, links=[HOMER_LINK[1]],
+               desc="Latest 20 calls in the dashboard time range."),
+     table_sql("Call", DETAIL_CALL, 0, 7, h=5, links=HOMER_LINK, desc=HINT),
+     table_sql("Legs", DETAIL_LEGS, 0, 12, h=8, desc=HINT),
+     table_sql("Media (E-model per direction; bypassed calls have no row)", DETAIL_MEDIA, 0, 20, h=4, desc=HINT)]
 boards["detail"] = dashboard("pbx-call-detail", "PBX Call detail", p, [tvar("call_id", "call_id"), cvar("homer_url", "__HOMER_PUBLIC_URL__"), cvar("homer_retention", "__HOMER_RETENTION_HOURS__ hours")], ["calls"])
 
 # ---------------- Capacity ----------------

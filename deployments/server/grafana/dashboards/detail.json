@@ -36,7 +36,67 @@
     "type": "grafana-postgresql-datasource",
     "uid": "monitoring-pg"
    },
-   "description": "",
+   "description": "Latest 20 calls in the dashboard time range.",
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "filterable": true
+     },
+     "noValue": "no rows"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "call_id"
+      },
+      "properties": [
+       {
+        "id": "links",
+        "value": [
+         {
+          "title": "Call detail",
+          "url": "/grafana/d/pbx-call-detail/pbx-call-detail?var-call_id=${__value.raw}&from=${__from}&to=${__to}"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "gridPos": {
+    "h": 7,
+    "w": 24,
+    "x": 0,
+    "y": 0
+   },
+   "id": 1,
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "monitoring-pg"
+     },
+     "editorMode": "code",
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "SELECT call_id, start_at AS start, call_type, in_gateway, out_gateway, caller_number AS caller, destination_number AS destination, answered, final_sip_code AS code\nFROM calls WHERE $__timeFilter(start_at) ORDER BY start_at DESC LIMIT 20",
+     "refId": "A"
+    }
+   ],
+   "title": "Recent calls (click call_id to open it here)",
+   "type": "table"
+  },
+  {
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "monitoring-pg"
+   },
+   "description": "Enter a call_id in the box above, or click a call_id in Recent calls. Nothing is shown until a call_id is set.",
    "fieldConfig": {
     "defaults": {
      "custom": {
@@ -86,9 +146,9 @@
     "h": 5,
     "w": 24,
     "x": 0,
-    "y": 0
+    "y": 7
    },
-   "id": 1,
+   "id": 2,
    "options": {
     "cellHeight": "sm",
     "showHeader": true
@@ -114,7 +174,7 @@
     "type": "grafana-postgresql-datasource",
     "uid": "monitoring-pg"
    },
-   "description": "",
+   "description": "Enter a call_id in the box above, or click a call_id in Recent calls. Nothing is shown until a call_id is set.",
    "fieldConfig": {
     "defaults": {
      "custom": {
@@ -128,9 +188,9 @@
     "h": 8,
     "w": 24,
     "x": 0,
-    "y": 5
+    "y": 12
    },
-   "id": 2,
+   "id": 3,
    "options": {
     "cellHeight": "sm",
     "showHeader": true
@@ -156,7 +216,7 @@
     "type": "grafana-postgresql-datasource",
     "uid": "monitoring-pg"
    },
-   "description": "",
+   "description": "Enter a call_id in the box above, or click a call_id in Recent calls. Nothing is shown until a call_id is set.",
    "fieldConfig": {
     "defaults": {
      "custom": {
@@ -170,9 +230,9 @@
     "h": 4,
     "w": 24,
     "x": 0,
-    "y": 13
+    "y": 20
    },
-   "id": 3,
+   "id": 4,
    "options": {
     "cellHeight": "sm",
     "showHeader": true
