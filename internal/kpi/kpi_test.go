@@ -312,3 +312,21 @@ func TestCauseToSIPDefaultsMatchShippedConfig(t *testing.T) {
 		}
 	}
 }
+
+func TestUnknownCodecIsNotScoredAsG711(t *testing.T) {
+	cfg := DefaultConfig()
+	leg := func(codec string) *Leg {
+		return &Leg{ReadCodec: codec, RTP: map[string]float64{
+			"rtp_in_media_packet_count": 1000, "rtp_in_skip_packet_count": 50}}
+	}
+	if m := legMedia(cfg, leg("G729")); m == nil || m.Rated || m.MOS != 0 {
+		t.Fatalf("G729 without parameters must be unrated: %+v", m)
+	}
+	ie, bpl := 10.0, 20.0
+	cfg.Media.Codecs = map[string]CodecParams{"G729": {Ie: &ie, Bpl: &bpl}}
+	m := legMedia(cfg, leg("G729"))
+	pcma := legMedia(cfg, leg("PCMA"))
+	if m == nil || !m.Rated || !pcma.Rated || m.MOS >= pcma.MOS {
+		t.Fatalf("configured codec must be rated and worse than G.711 at the same loss: %+v vs %+v", m, pcma)
+	}
+}

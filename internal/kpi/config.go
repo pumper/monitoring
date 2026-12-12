@@ -51,6 +51,11 @@ type Config struct {
 		MOSThreshold         float64            `yaml:"mos_threshold"`
 		AssumedOneWayDelayMs float64            `yaml:"assumed_one_way_delay_ms"`
 		Bpl                  map[string]float64 `yaml:"bpl"`
+		// Codecs adds E-model parameters for codecs other than PCMA/PCMU
+		// (G.722, G.729, ...). Take Ie and Bpl from ITU-T G.113 for the exact
+		// codec, bit rate and packet-loss-concealment setup in use. A codec
+		// without parameters gets no R/MOS (it is never scored with G.711 values).
+		Codecs map[string]CodecParams `yaml:"codecs"`
 	} `yaml:"media"`
 	Privacy struct {
 		Mode        string `yaml:"mode"`
@@ -302,4 +307,10 @@ func ResponseClass(code int) string {
 		return "5xx-other"
 	}
 	return "other"
+}
+
+// CodecParams are operator-supplied E-model parameters (ITU-T G.113).
+type CodecParams struct {
+	Ie  *float64 `yaml:"ie"`
+	Bpl *float64 `yaml:"bpl"`
 }

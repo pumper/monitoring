@@ -74,6 +74,10 @@ media:
   bpl:
     PCMA: 25.1
     PCMU: 25.1
+  # E-model parameters for other codecs, from ITU-T G.113 (none shipped; a codec
+  # not listed here and not PCMA/PCMU gets no R/MOS). Example shape:
+  # codecs:
+  #   G729: {ie: <G.113 value>, bpl: <G.113 value>}
 
 # Capacity-knee thresholds: monitoring-report capacity --thresholds <file> (docs/test-traffic.md).
 

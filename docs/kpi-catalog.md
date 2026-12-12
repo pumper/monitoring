@@ -191,8 +191,10 @@ E-model as implemented:
   1 … 4.5.
 - Codec parameters: PCMA and PCMU, `Ie = 0`, `Bpl = 25.1` (G.711 with PLC),
   overridable per codec in `media.bpl`. Other codecs (G.722 and G.729 are
-  offered by the profile) use the G.711 parameters, and the codec field marks
-  them. Their MOS is not valid.
+  offered by the profile) have **no shipped parameters**: add them under
+  `media.codecs.<NAME>: {ie: .., bpl: ..}` from ITU-T G.113 for the exact codec,
+  bit rate and concealment in use. Without them the leg is `rated: false`, gets no
+  R/MOS and is left out of worst MOS (never scored with G.711 values).
 
 Measured in the accuracy test (docs/accuracy-run.txt): worst MOS 4.3281 at 1 %
 loss.

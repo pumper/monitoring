@@ -13,27 +13,38 @@ run.
   dashboard has P50/P95/P99 and per-slot mean panels. Tested in
   `TestJitterRMSAndSlotAggregation`.
 
+- **Retransmission rate per slot.** sip-kpi writes per-window totals (all SIP
+  messages, retransmissions, duplicate finals, timeouts) to `sip_kpi_windows`
+  (migration 0004); the capacity report's `retransmission_pct` is
+  retransmissions / all SIP messages inside the slot, null when sip-kpi wrote
+  nothing. Tested in `TestTransactionKPIs` and `TestBuildPointsSIPWindows`.
+- **RTCP in the capacity report.** The heplify BPF only matched SIP ports, so
+  RTCP never left the PBX host even with `capture_mode: RTCP`. The rendered BPF
+  now also matches RTCP in the kernel (RTP port range, version 2, packet type
+  200-204; RTP media is not captured; `CAPTURE_RTCP=false` turns it off). sip-kpi
+  parses HEP type 5 SR/RR report blocks and the report shows `rtcp_loss_pct`,
+  `rtcp_loss_max_pct` and `rtcp_reports`. Tested in `TestRTCPReportsCountedPerWindow`
+  and `deployments/heplify/render_test.go`. **Not yet verified on live traffic**:
+  needs the new heplify config on the PBX host and the new sip-kpi image on the VM.
+  RTCP jitter is stored in RTP timestamp units (`rtcp_jitter_*`) and not reported,
+  because the codec clock rate is not known to sip-kpi.
+- **E-model for other codecs.** A codec without parameters is no longer scored
+  with G.711 values: its legs have `rated: false` and are left out of worst MOS/R.
+  Parameters for G.722/G.729 come from `media.codecs` (Ie and Bpl per codec).
+  **No values are shipped**: ITU-T G.113 could not be fetched while writing this
+  (the ITU server returned a login page), and Ie/Bpl depend on codec bit rate and
+  loss concealment. The owner takes them from G.113 (and G.107.1 for wideband
+  G.722, which is on a different scale than the narrowband E-model used here).
+
 ## Media
 
-- **RTCP-based KPIs.** The PBX now sends RTCP every 5 s
-  ([pbx-requirements.md](pbx-requirements.md) R1, deployed and verified on live
-  calls), so heplify captures it and HOMER/heplify-server store and display it.
-  What this project still lacks: an RTCP parser of its own (sip-kpi ignores
-  non-SIP HEP; `sipkpi_ignored_packets_total{reason="not_sip"}`) and RTCP fields
-  in `kpi_slots`, so per-direction loss, jitter and round-trip time as the
-  endpoints report them never reach the capacity report.
 - **Packet-level RTP and one-way delay.** No RTP capture (heplify capture modes
   exclude RTP). One-way delay and per-packet relay delay are not measured
   (`one_way_delay_measured` is always false in `internal/kpi/media.go`).
-- **E-model for other codecs.** Parameters exist only for PCMA and PCMU
-  (`internal/kpi/emodel.go`); G722/G729 calls get no MOS.
 - **SSRC-change detection.** FreeSWITCH exposes no counter (VERIFICATION.md V3).
 
 ## SIP layer
 
-- **Retransmission rate per slot.** sip-kpi exposes it in Prometheus only; it
-  is not written to `kpi_slots`, so the capacity report's `retransmission_pct`
-  is null.
 - **Kernel capture-drop counter.** heplify 2.1.2 does not export it
   (VERIFICATION.md wrong claim 12); would need a heplify change or a different
   probe (for example `/proc/net/packet` drop counters - not evaluated).

@@ -17,6 +17,7 @@ type LegMedia struct {
 	FSMOS         *float64 `json:"fs_mos"` // FreeSWITCH's own heuristic, for reference
 	R             float64  `json:"r_factor"`
 	MOS           float64  `json:"mos"`
+	Rated         bool     `json:"rated"` // false: no E-model parameters for this codec, R/MOS are not computed
 	Codec         string   `json:"codec"`
 	DelayMeasured bool     `json:"one_way_delay_measured"` // always false in Phase 1
 }
@@ -67,12 +68,16 @@ func legMedia(c *Config, l *Leg) *LegMedia {
 		m.FSMOS = &v
 	}
 	codec, ok := Codecs[m.Codec]
+	if cp, has := c.Media.Codecs[m.Codec]; has && cp.Ie != nil && cp.Bpl != nil && *cp.Bpl > 0 {
+		codec, ok = Codec{Ie: *cp.Ie, Bpl: *cp.Bpl}, true
+	}
 	if !ok {
-		codec = Codecs["PCMA"] // G.711 parameters; other codecs flagged by Codec field
+		return m // no parameters: never score another codec with G.711 values
 	}
 	if bpl, ok := c.Media.Bpl[m.Codec]; ok && bpl > 0 {
 		codec.Bpl = bpl
 	}
+	m.Rated = true
 	m.R = RFactor(codec, m.LossPct, m.BurstRatio, c.Media.AssumedOneWayDelayMs)
 	m.MOS = MOS(m.R)
 	return m
@@ -109,7 +114,7 @@ func callMedia(c *Config, call *Call) (*CallMedia, *bool) {
 		}
 	}
 	for _, m := range []*LegMedia{am, bm} {
-		if m == nil || m.InExpected == 0 {
+		if m == nil || m.InExpected == 0 || !m.Rated {
 			continue
 		}
 		if cm.WorstMOS == nil || m.MOS < *cm.WorstMOS {

@@ -183,6 +183,7 @@ which equal the shipped file unless noted.
 | `media.mos_threshold` | `3.5` | worst-direction MOS below this counts in `mos_below_threshold` (kpi_slots) |
 | `media.assumed_one_way_delay_ms` | `0` | not measured; used in the E-model delay term only |
 | `media.bpl` | PCMA 25.1, PCMU 25.1 | packet-loss robustness |
+| `media.codecs` | empty | `NAME: {ie, bpl}` E-model parameters for other codecs (G.113); none shipped, unlisted codecs are not scored |
 | `privacy.mode` | `masked` | `full`, `masked`, `hash`; must match ingestion `PRIVACY_MODE` |
 | `privacy.mask_keep_prefix` / `mask_keep_suffix` | `4` / `2` | |
 | `privacy.hash_key_file` | `/run/secrets/number_hash_key` (file) | >= 16 bytes, required in `hash` mode |
