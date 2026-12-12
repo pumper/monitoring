@@ -12,6 +12,8 @@ x-restart: &restart
 
 networks:
   edge: {}          # reverse proxy <-> UIs and ingestion
+  hep: {}           # HEP/TLS receivers only. NOT internal: Docker never publishes the
+                    # host ports (9061, 9063) of a container that has only internal networks.
   backend:          # app services <-> nats, monitoring postgres
     internal: true
   homer:            # heplify-server, homer-app, homer-db
@@ -218,7 +220,7 @@ services:
       - ./homer/heplify-server-entrypoint.sh:/etc/heplify-server/entrypoint.sh:ro
       - ./homer/lua:/etc/heplify-server/lua:ro
     ports: ["9061:9061/tcp"]
-    networks: [homer, metrics]
+    networks: [homer, hep, metrics]
     depends_on:
       homer-db: {condition: service_healthy}
     mem_limit: 2g
@@ -273,7 +275,7 @@ services:
     secrets: [monitoring_dsn, hep_tls_cert, hep_tls_key]
     volumes: [./sip-kpi.yaml:/etc/monitoring/sip-kpi.yaml:ro]
     ports: ["9063:9063/tcp"]
-    networks: [backend, metrics]
+    networks: [backend, hep, metrics]
     depends_on:
       postgres: {condition: service_healthy}
     mem_limit: 1g

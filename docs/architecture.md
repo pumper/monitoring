@@ -81,11 +81,11 @@
 | nats | `nats:2.11.8-alpine` | own JetStream; stream `MONITORING_EVENTS`, subjects `mon.events.{lifecycle,system,health,gap}`, file storage, defaults 20 GiB / 48 h, duplicate window 30 min, replicas 1 (`JS_*` env vars) | backend, metrics |
 | processor | `monitoring/server` (`cmd/processor`) | runs migrations; consumes JetStream; dedups on the `raw_events` primary key; merges legs; finalizes calls; computes KPI slots (5 min base, roll-ups 15 min / 1 h / 1 day); Prometheus metrics; retention every 10 min | backend, metrics |
 | postgres | `postgres:17.6-alpine` | monitoring database (`monitoring`); roles `grafana_ro` (read-only) and `mon_api` | backend, metrics |
-| heplify-server | `ghcr.io/sipcapture/heplify-server:1.60.11` | HEP/TLS listener `:9061` (published); UDP bound to container loopback; `DiscardMethod`; hourly SIP partitions | homer, metrics |
+| heplify-server | `ghcr.io/sipcapture/heplify-server:1.60.11` | HEP/TLS listener `:9061` (published); UDP bound to container loopback; `DiscardMethod`; hourly SIP partitions | homer, hep, metrics |
 | homer-db | `postgres:17.6-alpine` | separate HOMER database (`homer_config`, `homer_data`) | homer, metrics |
 | homer-app | `ghcr.io/sipcapture/homer-app:1.5.28` | HOMER UI/API at `https://homer.<domain>` | edge, homer, metrics |
 | homer-pruner | `monitoring/server` (`cmd/homer-pruner`) | drops HOMER hourly partitions older than `HOMER_RETENTION` (default 72 h) | homer, metrics |
-| sip-kpi | `monitoring/server` (`cmd/sip-kpi`) | HEP/TLS listener `:9063` (published); SIP transaction metrics; writes Top-N `sip_sources` | backend, metrics |
+| sip-kpi | `monitoring/server` (`cmd/sip-kpi`) | HEP/TLS listener `:9063` (published); SIP transaction metrics; writes Top-N `sip_sources` | backend, hep, metrics |
 | prometheus | `prom/prometheus:v3.5.0` | scrapes every 15 s; retention `${PROMETHEUS_RETENTION:-90d}`; recording and alert rules | metrics |
 | alertmanager | `prom/alertmanager:v0.28.1` | e-mail / webhook | metrics, edge |
 | grafana | `grafana/grafana:12.1.1` | 14 provisioned dashboards; PostgreSQL via `grafana_ro`; served under `/grafana/` | edge, metrics, backend |
@@ -94,7 +94,7 @@
 
 Networks:
 
-- `edge` is the only non-internal network.
+- `edge` (Caddy, UIs) and `hep` (heplify-server and sip-kpi only) are the non-internal networks. `hep` exists because Docker never publishes the host ports of a container that has only internal networks; `deployments/server/compose_test.go` enforces it.
 - `backend`, `homer` and `metrics` are declared `internal: true`.
 
 Published host ports:
