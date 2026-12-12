@@ -356,6 +356,8 @@ type Status struct {
 	QueueMaxBytes   int              `json:"queue_max_bytes"`
 	Reconnects      int64            `json:"reconnects"`
 	TransportErrors int64            `json:"transport_errors"`
+	LastError       string           `json:"last_send_error,omitempty"` // why the latest send failed
+	LastErrorAt     *time.Time       `json:"last_send_error_at,omitempty"`
 	Retries         int64            `json:"retries"`
 	LastEventAt     *time.Time       `json:"last_event_at"`
 	ClockOffsetMs   *int64           `json:"clock_offset_ms"`
@@ -372,6 +374,9 @@ func (a *Agent) StatusSnapshot() Status {
 		QueueMaxEvents: qs.MaxEvents, QueueMaxBytes: qs.MaxBytes, Reconnects: a.reconnects.Load(),
 		TransportErrors: a.Sender.Stats.TransportErrors.Load(), Retries: a.Sender.Stats.Retries.Load(),
 		LegCache: a.norm.Legs()}
+	if m, at := a.Sender.Stats.LastError(); m != "" {
+		s.LastError, s.LastErrorAt = m, &at
+	}
 	a.received.Range(func(k, v any) bool { s.Received[k.(string)] = v.(*atomic.Int64).Load(); return true })
 	if t := a.lastEventAt.Load(); t > 0 {
 		tt := time.Unix(0, t).UTC()

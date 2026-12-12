@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -197,5 +198,29 @@ func TestBackoffBounded(t *testing.T) {
 		if d > time.Second || d < 50*time.Millisecond {
 			t.Fatalf("attempt %d: %v", a, d)
 		}
+	}
+}
+
+// The latest failure reason is kept for the health endpoint, without credentials.
+func TestLastErrorRecorded(t *testing.T) {
+	f := newFake()
+	f.status.Store(401)
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	q := queue.New(100, 1<<20)
+	s, _ := New(Config{URL: srv.URL, NodeID: "n", Token: "SECRET-TOKEN-VALUE", BatchSize: 5, FlushInterval: 10 * time.Millisecond, InsecureHTTP: true,
+		MaxRetries: 1, BackoffBase: time.Millisecond, BackoffMax: 2 * time.Millisecond}, q, slog.New(slog.DiscardHandler))
+	for i := 0; i < 5; i++ {
+		q.Push(mk("CHANNEL_HANGUP_COMPLETE", i), 10)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	s.Run(ctx)
+	msg, at := s.Stats.LastError()
+	if !strings.Contains(msg, "status 401") || at.IsZero() {
+		t.Fatalf("last error %q at %v", msg, at)
+	}
+	if strings.Contains(msg, "SECRET-TOKEN-VALUE") {
+		t.Fatal("token leaked into the error")
 	}
 }

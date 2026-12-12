@@ -79,6 +79,29 @@ type Stats struct {
 	Retries         atomic.Int64
 	LastSuccess     atomic.Int64 // unix nano
 	SentByType      sync.Map     // string -> *atomic.Int64
+	lastError       atomic.Value // string: the latest send error (no credentials), for diagnosis
+	lastErrorAt     atomic.Int64 // unix nano
+}
+
+// setError remembers why the latest send failed. Errors from net/http carry
+// the URL and the network reason ("no such host", "certificate signed by
+// unknown authority", "status 401") but never request headers.
+func (s *Stats) setError(err error) {
+	msg := err.Error()
+	if len(msg) > 300 {
+		msg = msg[:300]
+	}
+	s.lastError.Store(msg)
+	s.lastErrorAt.Store(time.Now().UnixNano())
+}
+
+// LastError returns the latest send error and when it happened.
+func (s *Stats) LastError() (string, time.Time) {
+	m, _ := s.lastError.Load().(string)
+	if m == "" {
+		return "", time.Time{}
+	}
+	return m, time.Unix(0, s.lastErrorAt.Load()).UTC()
 }
 
 func (s *Stats) addType(t string) {
@@ -238,6 +261,7 @@ func (s *Sender) sendWithRetry(ctx context.Context, items []queue.Item, extra []
 			return nil
 		}
 		s.Stats.TransportErrors.Add(1)
+		s.Stats.setError(err)
 	}
 	return err
 }
