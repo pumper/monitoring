@@ -13,6 +13,12 @@ var DelayBucketsMs = []float64{1, 2, 5, 10, 20, 50, 100, 200, 300, 500, 750, 100
 // DurationBucketsS are upper bounds (s) for holding-time histograms.
 var DurationBucketsS = []float64{1, 5, 10, 20, 30, 60, 90, 120, 180, 300, 600, 900, 1800, 3600, 7200}
 
+// JitterBucketsMs are upper bounds (ms) for jitter histograms. The value is the
+// root of FreeSWITCH's interarrival variance, which is in ms^2 (switch_rtp.c:
+// current_time = switch_micro_time_now()/1000, variance = mean squared
+// deviation of arrival spacing), so the root is an RMS jitter in ms.
+var JitterBucketsMs = []float64{1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000}
+
 // MOSBuckets are upper bounds for MOS histograms.
 var MOSBuckets = []float64{1.5, 2, 2.5, 3, 3.25, 3.5, 3.75, 4, 4.1, 4.2, 4.3, 4.4, 4.5}
 

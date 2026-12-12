@@ -1,13 +1,16 @@
 package kpi
 
+import "math"
+
 // LegMedia summarizes one leg's inbound RTP as seen by FreeSWITCH.
 type LegMedia struct {
 	InPackets     float64  `json:"in_packets"`  // media packets received
 	InExpected    float64  `json:"in_expected"` // received + lost
 	InLost        float64  `json:"in_lost"`     // from flaw_total (includes consecutive-flaw penalty: approximation)
 	LossPct       float64  `json:"loss_pct"`
-	BurstRatio    float64  `json:"burst_ratio"` // FreeSWITCH in_jitter_burst_rate, >=1
-	JitterMaxVar  *float64 `json:"jitter_max_variance"`
+	BurstRatio    float64  `json:"burst_ratio"`         // FreeSWITCH in_jitter_burst_rate, >=1
+	JitterMaxVar  *float64 `json:"jitter_max_variance"` // ms^2: max interarrival variance
+	JitterRMSMs   *float64 `json:"jitter_rms_ms"`       // sqrt(JitterMaxVar), RMS jitter in ms
 	OutPackets    float64  `json:"out_packets"`
 	Skipped       float64  `json:"skipped"` // late/discarded (skip_packet_count)
 	DTMF, CNG     float64
@@ -55,8 +58,10 @@ func legMedia(c *Config, l *Leg) *LegMedia {
 	if br, ok := l.RTP["rtp_in_jitter_burst_rate"]; ok && br > 1 {
 		m.BurstRatio = br
 	}
-	if v, ok := l.RTP["rtp_in_jitter_max_variance"]; ok {
+	if v, ok := l.RTP["rtp_in_jitter_max_variance"]; ok && v >= 0 {
 		m.JitterMaxVar = &v
+		rms := math.Sqrt(v)
+		m.JitterRMSMs = &rms
 	}
 	if v, ok := l.RTP["rtp_in_mos"]; ok {
 		m.FSMOS = &v

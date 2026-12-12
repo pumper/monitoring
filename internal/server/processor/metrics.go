@@ -1,6 +1,10 @@
 package processor
 
-import "github.com/prometheus/client_golang/prometheus"
+import (
+	"github.com/prometheus/client_golang/prometheus"
+
+	"github.com/pumper/monitoring/internal/kpi"
+)
 
 // Metrics of the processor. Labels are bounded: node_id, gateway (capped by
 // config), event_type, kind, result.
@@ -27,9 +31,10 @@ type Metrics struct {
 	KDelay        *prometheus.HistogramVec // + kind: d_create, srd, pdd, answer
 	KHold         *prometheus.HistogramVec // + kind: aht, act (seconds)
 	KMOS          *prometheus.HistogramVec
-	KRTP          *prometheus.CounterVec // + dir, kind: expected, lost
-	KMedia        *prometheus.CounterVec // + media: relayed, bypassed, no_stats
-	KOccupancy    *prometheus.CounterVec // + kind: in, out, bridged (seconds, added at finalization)
+	KRTP          *prometheus.CounterVec   // + dir, kind: expected, lost
+	KJitter       *prometheus.HistogramVec // worst-direction RMS jitter per relayed call (ms)
+	KMedia        *prometheus.CounterVec   // + media: relayed, bypassed, no_stats
+	KOccupancy    *prometheus.CounterVec   // + kind: in, out, bridged (seconds, added at finalization)
 
 	// Node and agent gauges from HEARTBEAT / fs_status / agent_status.
 	FSSessions, FSMaxSessions, FSSPS, FSSPSLimit, FSIdleCPU *prometheus.GaugeVec
@@ -74,6 +79,7 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 		KHold:         hv("pbx_holding_seconds", "AHT (release - outbound INVITE) and ACT (release - answer).", []float64{1, 5, 10, 20, 30, 60, 90, 120, 180, 300, 600, 1200, 3600}, "kind"),
 		KMOS:          hv("pbx_call_mos", "Worst-direction E-model MOS per relayed call.", []float64{1.5, 2, 2.5, 3, 3.25, 3.5, 3.75, 4, 4.1, 4.2, 4.3, 4.4, 4.5}),
 		KRTP:          cv("pbx_rtp_packets_total", "RTP packets per direction (a = from caller side, b = from callee side): expected, lost.", "dir", "kind"),
+		KJitter:       hv("pbx_call_jitter_ms", "Worst-leg RMS jitter per relayed call in ms (root of FreeSWITCH interarrival variance, ms^2). Bypassed calls are absent.", kpi.JitterBucketsMs),
 		KMedia:        cv("pbx_media_calls_total", "Answered calls by media handling: relayed, bypassed, no_stats.", "media"),
 		KOccupancy:    cv("pbx_occupancy_seconds_total", "Channel occupancy added at call finalization (in, out, bridged). Slot-accurate Erlang is in PostgreSQL kpi_slots.", "kind"),
 
@@ -120,7 +126,7 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 	}
 	if reg != nil {
 		reg.MustRegister(m.KCalls, m.KBids, m.KSeizures, m.KAnswered, m.KBidsAnswered, m.KInv, m.KEligible, m.KBlocked,
-			m.KCodes, m.KDelay, m.KHold, m.KMOS, m.KRTP, m.KMedia, m.KOccupancy)
+			m.KCodes, m.KDelay, m.KHold, m.KMOS, m.KJitter, m.KRTP, m.KMedia, m.KOccupancy)
 		reg.MustRegister(m.events, m.errors, m.calls, m.lag, m.eventAge, m.slotRecomputes,
 			m.FSSessions, m.FSMaxSessions, m.FSSPS, m.FSSPSLimit, m.FSIdleCPU,
 			m.GatewayUp, m.GatewayRegistered, m.GatewayPingMs, m.GatewayCalls, m.GatewayFlaps,

@@ -204,17 +204,24 @@ FROM gateway_states WHERE node_id IN (${node:sqlstring}) ORDER BY flap_count DES
 boards["gateways"] = dashboard("pbx-gateways", "PBX Gateways", p, [NODE], ["gateways"])
 
 # ---------------- Media ----------------
-p = [text("Limits", "RTP statistics come from FreeSWITCH per leg at hangup (no RTCP, no packet capture). **One-way delay and per-packet relay delay are not measured.** Bypassed calls have no RTP statistics and are counted separately. System-added loss is an approximation (received on one leg vs sent on the other, minus DTMF/CNG).", 0, 0, h=3),
+p = [text("Limits", "RTP statistics come from FreeSWITCH per leg at hangup (no RTCP, no packet capture). **One-way delay and per-packet relay delay are not measured.** Jitter is the root of FreeSWITCH interarrival variance (ms^2, so the root is ms RMS) of the worse leg. Bypassed calls have no RTP statistics and are counted separately. System-added loss is an approximation (received on one leg vs sent on the other, minus DTMF/CNG).", 0, 0, h=3),
      ts("RTP loss % (a = from caller side, b = from callee side)", [(f'100 * {sum_inc("pbx_rtp_packets_total", ",kind=\"lost\"", "dir")} / {sum_inc("pbx_rtp_packets_total", ",kind=\"expected\"", "dir")}', "{{dir}}")], 0, 3, unit="percent"),
      ts("MOS (E-model, worst direction) P05 / P50", [(f'histogram_quantile(0.05, sum by (le) (rate(pbx_call_mos_bucket{{{SEL}}}[$__rate_interval])))', "P05"),
         (f'histogram_quantile(0.5, sum by (le) (rate(pbx_call_mos_bucket{{{SEL}}}[$__rate_interval])))', "P50")], 12, 3, minv=1, maxv=4.5),
      ts("Calls below MOS 3.5 %", [(f'100 * sum(increase(pbx_call_mos_bucket{{{SEL},le="3.5"}}[$__rate_interval])) / sum(increase(pbx_call_mos_count{{{SEL}}}[$__rate_interval]))', "below 3.5")], 0, 11, unit="percent"),
      ts("Answered calls by media handling", [(f'sum by (media) (rate(pbx_media_calls_total{{{SEL}}}[$__rate_interval]))', "{{media}}")], 12, 11, unit="reqps", stack=True),
-     ts_sql("System-added loss % and jitter (per slot)", """SELECT slot_start AS time,
+     ts_sql("System-added loss % (per slot)", """SELECT slot_start AS time,
   (counters->>'sysloss_ab_sum')::float/NULLIF((counters->>'sysloss_ab_n')::float,0) AS "sys loss A->B %",
   (counters->>'sysloss_ba_sum')::float/NULLIF((counters->>'sysloss_ba_n')::float,0) AS "sys loss B->A %"
 FROM kpi_slots WHERE slot_len=300 AND $__timeFilter(slot_start) AND node_id IN (${node:sqlstring}) AND traffic_class=${traffic:sqlstring}
   AND in_gateway='*' AND out_gateway='*' AND call_type='*' AND destination_group='*' ORDER BY 1""", 0, 19, unit="percent"),
+     ts("Jitter (RMS, worst leg) P50 / P95 / P99 per call", [(f'histogram_quantile(0.5, sum by (le) (rate(pbx_call_jitter_ms_bucket{{{SEL}}}[$__rate_interval])))', "P50"),
+        (f'histogram_quantile(0.95, sum by (le) (rate(pbx_call_jitter_ms_bucket{{{SEL}}}[$__rate_interval])))', "P95"),
+        (f'histogram_quantile(0.99, sum by (le) (rate(pbx_call_jitter_ms_bucket{{{SEL}}}[$__rate_interval])))', "P99")], 12, 19, unit="ms"),
+     ts_sql("Jitter mean per slot (ms)", """SELECT slot_start AS time,
+  (counters->>'jitter_sum_ms')::float/NULLIF((counters->>'jitter_n')::float,0) AS "jitter ms"
+FROM kpi_slots WHERE slot_len=300 AND $__timeFilter(slot_start) AND node_id IN (${node:sqlstring}) AND traffic_class=${traffic:sqlstring}
+  AND in_gateway='*' AND out_gateway='*' AND call_type='*' AND destination_group='*' ORDER BY 1""", 0, 25, unit="ms"),
      ts_sql("R-factor (worst direction, mean per slot)", """SELECT date_trunc('minute', start_at) AS time, avg((media->>'worst_r')::float) AS "R"
 FROM calls WHERE $__timeFilter(start_at) AND node_id IN (${node:sqlstring}) AND traffic_class=${traffic:sqlstring} AND media IS NOT NULL
 GROUP BY 1 ORDER BY 1""", 12, 19)]

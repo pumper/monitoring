@@ -658,6 +658,9 @@ func (p *Processor) observeCall(c *kpi.Call, class string) {
 		if c.Media.WorstMOS != nil {
 			M.KMOS.WithLabelValues(l...).Observe(*c.Media.WorstMOS)
 		}
+		if j := kpi.WorstJitter(c.Media); j != nil {
+			M.KJitter.WithLabelValues(l...).Observe(*j)
+		}
 		for dir, lm := range map[string]*kpi.LegMedia{"a": c.Media.A, "b": c.Media.B} {
 			if lm != nil {
 				M.KRTP.WithLabelValues(with(dir, "expected")...).Add(lm.InExpected)

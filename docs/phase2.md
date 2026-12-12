@@ -4,18 +4,27 @@ Things that are **not implemented** in this repository (checked against the
 code), with why they matter. Nothing here is required for the current system to
 run.
 
+## Done in Phase 2
+
+- **Per-slot jitter.** `jitter_ms` is a slot histogram (`internal/kpi/slot.go`)
+  and the capacity report fills `jitter_ms`, both from the root of FreeSWITCH's
+  interarrival variance in ms^2 (RMS jitter of the worse leg per call; see
+  `docs/kpi-catalog.md`). Prometheus gets `pbx_call_jitter_ms`, and the Media
+  dashboard has P50/P95/P99 and per-slot mean panels. Tested in
+  `TestJitterRMSAndSlotAggregation`.
+
 ## Media
 
-- **RTCP-based KPIs.** heplify captures RTCP (capture mode `SIP`, `RTCP`) and
-  heplify-server would store it, but the PBX sends none
-  ([pbx-requirements.md](pbx-requirements.md) R1). This project has no RTCP
-  parser of its own (sip-kpi ignores non-SIP HEP; `sipkpi_ignored_packets_total{reason="not_sip"}`)
-  and no RTCP fields in `kpi_slots`.
+- **RTCP-based KPIs.** The PBX now sends RTCP every 5 s
+  ([pbx-requirements.md](pbx-requirements.md) R1, deployed and verified on live
+  calls), so heplify captures it and HOMER/heplify-server store and display it.
+  What this project still lacks: an RTCP parser of its own (sip-kpi ignores
+  non-SIP HEP; `sipkpi_ignored_packets_total{reason="not_sip"}`) and RTCP fields
+  in `kpi_slots`, so per-direction loss, jitter and round-trip time as the
+  endpoints report them never reach the capacity report.
 - **Packet-level RTP and one-way delay.** No RTP capture (heplify capture modes
   exclude RTP). One-way delay and per-packet relay delay are not measured
   (`one_way_delay_measured` is always false in `internal/kpi/media.go`).
-- **Per-slot jitter.** Jitter is not aggregated into `kpi_slots`; the capacity
-  report's `jitter_ms` is null (`internal/report/capacity.go`).
 - **E-model for other codecs.** Parameters exist only for PCMA and PCMU
   (`internal/kpi/emodel.go`); G722/G729 calls get no MOS.
 - **SSRC-change detection.** FreeSWITCH exposes no counter (VERIFICATION.md V3).

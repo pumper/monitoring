@@ -146,7 +146,7 @@ type Point struct {
 	RetransPct           *float64 `json:"retransmission_pct"` // not available from kpi_slots (sip-kpi is Prometheus only)
 	LossPct              *float64 `json:"rtp_loss_pct"`
 	MOSP05               *float64 `json:"mos_p05"`
-	JitterMs             *float64 `json:"jitter_ms"` // not available per slot in Phase 1
+	JitterMs             *float64 `json:"jitter_ms"` // worst-direction RMS jitter P95 (FreeSWITCH interarrival variance rooted)
 	CPUPct               *float64 `json:"host_cpu_pct"`
 	MemUsedPct           *float64 `json:"host_mem_used_pct"`
 	Sessions             *float64 `json:"fs_sessions_max"`
@@ -213,6 +213,7 @@ func BuildPoints(run Run, slots []*kpi.Slot, host []HostSample) []Point {
 			p.LossPct = d.RTPLossBPct
 		}
 		p.MOSP05 = d.MOSP05
+		p.JitterMs = d.P95["jitter_ms"]
 		end := s.Key.Start.Add(time.Duration(s.Key.Len) * time.Second)
 		var cpuSum, memSum float64
 		var cpuN, memN int
@@ -283,7 +284,7 @@ func Analyze(run Run, pts []Point, th Thresholds) Result {
 	key, by := loadKey(pts)
 	sort.SliceStable(pts, func(i, j int) bool { return key(pts[i]) < key(pts[j]) })
 	r := Result{Run: run, RunID: run.ID, RunLabel: run.Label, OrderedBy: by, Thresholds: th, Points: pts,
-		MediaNote: "jitter is not aggregated per slot in Phase 1; media limits use RTP loss and E-model MOS P05"}
+		MediaNote: "jitter_ms is the P95 of the worst leg's RMS jitter per slot (root of FreeSWITCH interarrival variance, ms^2); media limits use RTP loss and E-model MOS P05"}
 	if len(pts) == 0 {
 		r.Notes = append(r.Notes, "no test_run slots in the run window (was the traffic tagged and the run registered?)")
 		return r

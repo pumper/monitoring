@@ -196,6 +196,50 @@ func TestMediaAndBypass(t *testing.T) {
 	}
 }
 
+func TestJitterRMSAndSlotAggregation(t *testing.T) {
+	cfg := DefaultConfig()
+	t0 := time.Now().UTC().Truncate(5 * time.Minute)
+	a := &Leg{LegID: "a", CallID: "a", Role: "a_leg", Direction: "inbound", Created: t0, Answered: t0,
+		Hangup: t0.Add(time.Minute), HangupComplete: t0.Add(time.Minute), ReadCodec: "PCMA"}
+	b := &Leg{LegID: "b", CallID: "a", Role: "b_leg", ParentLegID: "a", Gateway: "g", Created: t0, Answered: t0,
+		Hangup: t0.Add(time.Minute), HangupComplete: t0.Add(time.Minute), ReadCodec: "PCMA"}
+	// switch_rtp.c computes the variance of interarrival spacing in ms, so the
+	// FreeSWITCH value is ms^2: 400 -> 20 ms RMS on the a leg, 900 -> 30 ms on b.
+	a.RTP = map[string]float64{"rtp_in_media_packet_count": 3000, "rtp_in_jitter_max_variance": 400}
+	b.RTP = map[string]float64{"rtp_in_media_packet_count": 3000, "rtp_in_jitter_max_variance": 900}
+	c := BuildCall(cfg, []*Leg{a, b})
+	if c.Media == nil || c.Media.A.JitterRMSMs == nil || c.Media.B.JitterRMSMs == nil {
+		t.Fatal("no jitter on the legs")
+	}
+	near(t, "A rms", *c.Media.A.JitterRMSMs, 20, 1e-9)
+	near(t, "B rms", *c.Media.B.JitterRMSMs, 30, 1e-9)
+	near(t, "worst", *WorstJitter(c.Media), 30, 1e-9)
+
+	s := NewSlot(Key{Start: t0, Len: 300, TrafficClass: "production"})
+	s.AddCall(c)
+	if s.H["jitter_ms"] == nil || s.H["jitter_ms"].N != 1 {
+		t.Fatal("jitter must be observed once per call")
+	}
+	near(t, "mean counter", *s.Derive().JitterMeanMs, 30, 1e-9)
+	// One observation lands in the bucket above 30 ms, so P95 is bounded, not exact.
+	if p := s.Derive().P95["jitter_ms"]; p == nil || *p < 20 || *p > 50 {
+		t.Fatalf("P95 jitter = %v, want the bucket containing 30 ms", p)
+	}
+	// A leg with zero variance is real data (0 ms), not missing data.
+	b.RTP["rtp_in_jitter_max_variance"] = 0
+	c = BuildCall(cfg, []*Leg{a, b})
+	s2 := NewSlot(Key{Start: t0, Len: 300, TrafficClass: "production"})
+	s2.AddCall(c)
+	near(t, "zero-variance leg", *s2.Derive().JitterMeanMs, 20, 1e-9)
+	// Bypassed calls report nothing: no observation, no mean.
+	c.Media, c.MediaBypassed = nil, nil
+	s3 := NewSlot(Key{Start: t0, Len: 300, TrafficClass: "production"})
+	s3.AddCall(c)
+	if s3.H["jitter_ms"] != nil || s3.Derive().JitterMeanMs != nil {
+		t.Fatal("a call without media must not produce jitter")
+	}
+}
+
 func TestConfigFileLoads(t *testing.T) {
 	c, err := LoadConfig("../../config/kpi.yaml")
 	if err != nil {

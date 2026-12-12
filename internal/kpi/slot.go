@@ -35,6 +35,7 @@ var HistBounds = map[string][]float64{
 	"d_create_ms": DelayBucketsMs, "srd_ms": DelayBucketsMs, "pdd_ms": DelayBucketsMs,
 	"answer_delay_ms": DelayBucketsMs, "aht_s": DurationBucketsS, "act_s": DurationBucketsS,
 	"mos": MOSBuckets, "loss_pct": {0.1, 0.25, 0.5, 1, 2, 3, 5, 10, 20},
+	"jitter_ms": JitterBucketsMs,
 }
 
 // NewSlot returns an empty slot.
@@ -189,6 +190,14 @@ func (s *Slot) AddCall(c *Call) {
 			s.C["sysloss_ba_sum"] += *c.Media.SysLossBtoAPct
 			s.C["sysloss_ba_n"]++
 		}
+		// Worst-direction jitter: the higher of the two legs' RMS jitter in ms.
+		// FreeSWITCH reports interarrival variance (ms^2), not RFC 3550 jitter;
+		// the root is what is comparable to a jitter figure in ms.
+		if j := WorstJitter(c.Media); j != nil {
+			s.obs("jitter_ms", j, 1)
+			s.C["jitter_sum_ms"] += *j
+			s.C["jitter_n"]++
+		}
 		if c.Media.WorstMOS != nil {
 			s.obs("mos", c.Media.WorstMOS, 1)
 			th := s.MOSThreshold
@@ -286,6 +295,19 @@ type Derived struct {
 	RTPLossAPct, RTPLossBPct                   *float64
 	SysLossABPct, SysLossBAPct                 *float64
 	MOSP05, MOSBelowPct, BypassedPct           *float64
+	JitterMeanMs                               *float64
+}
+
+// WorstJitter returns the higher of the two legs' RMS jitter in ms (nil = no
+// leg reported jitter: bypassed calls, media without statistics).
+func WorstJitter(m *CallMedia) *float64 {
+	var w *float64
+	for _, lm := range []*LegMedia{m.A, m.B} {
+		if lm != nil && lm.JitterRMSMs != nil && (w == nil || *lm.JitterRMSMs > *w) {
+			w = lm.JitterRMSMs
+		}
+	}
+	return w
 }
 
 func ratio(n, d float64) *float64 {
@@ -352,6 +374,9 @@ func (s *Slot) Derive() Derived {
 	}
 	if h := s.H["mos"]; h != nil {
 		d.MOSP05 = h.Quantile(MOSBuckets, 0.05)
+	}
+	if c["jitter_n"] > 0 {
+		d.JitterMeanMs = ptr(c["jitter_sum_ms"] / c["jitter_n"])
 	}
 	d.MOSBelowPct = ratio(c["mos_below_threshold"], c["mos_calls"])
 	d.BypassedPct = ratio(c["media_bypassed"], c["media_bypassed"]+c["media_calls"]+c["media_no_stats"])

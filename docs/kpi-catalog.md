@@ -282,8 +282,8 @@ are labelled as planned.
 | KPI | Why |
 |---|---|
 | One-way delay, per-packet delay inside the relay | No RTCP and no packet-level RTP capture. `one_way_delay_ms` is always null, and the E-model uses `assumed_one_way_delay_ms` (default 0). |
-| Jitter per slot | FreeSWITCH exposes only interarrival variance (not RFC 3550 jitter). It is kept per leg (`jitter_max_variance`) but not aggregated per slot in Phase 1. The capacity report uses loss and MOS P05. |
-| RTCP-based KPIs (RTCP loss, RTT, RTCP-XR) | The PBX has no RTCP enabled (VERIFICATION F5; `rtp_audio_rtcp_packet_count=0`). HOMER RTCP views stay empty. |
+| RFC 3550 jitter (timestamp-unit interarrival) | FreeSWITCH does not report it. It reports its own interarrival variance in ms^2 (`switch_rtp.c`: arrival spacing in ms, variance = mean squared deviation), which this project aggregates as RMS jitter (`jitter_ms`, the root). The two are not numerically identical; the FreeSWITCH one is a variance peak, the RFC one is an EWMA. |
+| RTCP-based KPIs in `kpi_slots` (RTCP loss, RTT, RTCP-XR) | The PBX now sends RTCP every 5 s (`pbx-requirements.md` R1, verified: `rtcp_packet_count` 218-725 per leg). heplify captures it and HOMER/heplify-server store and show it. This project's own `sip-kpi` has no RTCP parser and `kpi_slots` has no RTCP fields, so RTCP is visible in HOMER only, not in `kpi_slots` or the capacity report. |
 | Packet-level RTP (SSRC changes, sequence analysis) | heplify captures SIP and RTCP only. FreeSWITCH has no SSRC-change counter (V3). |
 | Media KPIs of bypassed calls | With `bypass_media` FreeSWITCH is not in the RTP path, so there are no `rtp_audio_*` variables. These calls are counted as bypassed. |
 | SIP over TLS | Passive capture cannot decrypt TLS (V6). No TLS listener exists today. |
