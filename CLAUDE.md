@@ -33,7 +33,7 @@ a FreeSWITCH-based hosted PBX. Own git repository. The PBX project is
 
 ## Layout
 
-Multiple standalone Go modules? **No** — one Go module root, `github.com/pumper/monitoring`, Go 1.26.4. Run every `go` command from the repo root.
+One Go module, `github.com/pumper/monitoring` (Go 1.26.4). Run every `go` command from the repo root.
 
 - `cmd/` — binaries: `monitoring-agent`, `ingestion`, `processor`, `sip-kpi`,
   `homer-pruner`, `monitoring-report`, plus test helpers `esl-capture` and
@@ -87,13 +87,11 @@ is required and tests must never silently skip in CI.
 
 ## Changing things
 
-- **Config generator:** dashboards come from
-  `deployments/server/grafana/gen/build_dashboards.py`. Change the generator,
-  regenerate, and run `go test ./deployments/server/grafana/...`.
+- **Dashboards** come from `deployments/server/grafana/gen/build_dashboards.py`.
+  Change the generator, run it, commit the JSON, and run
+  `go test ./deployments/server/grafana/...` (it fails if the JSON is stale).
 - **Migrations:** `internal/server/db/migrations/*.sql` are embedded and
   checksummed. Never edit an applied migration; append a new numbered file.
-- **XML escaping:** config-generator in the PBX repo is not ours. Here there is
-  no second escaper; XML is emitted by that service only.
 - **Prometheus:** add rules + unit tests in `deployments/server/prometheus/`,
   then a matching alert runbook in `docs/runbooks/` for each new alert.
 - **Agent sender:** a 2xx without a well-formed ingest response is NOT a
