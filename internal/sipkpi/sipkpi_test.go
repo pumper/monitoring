@@ -304,3 +304,18 @@ func TestRTCPReportsCountedPerWindow(t *testing.T) {
 		t.Fatalf("RTCP counted as not_sip: %v", got)
 	}
 }
+
+func TestKeepaliveRetransmissionsStayOutOfWindowTotals(t *testing.T) {
+	c, _ := newTestCollector()
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	c.now = func() time.Time { return t0 }
+	for i := 0; i < 5; i++ { // unanswered OPTIONS ping, retransmitted
+		c.Ingest(pkt(pbxAddr, carrierAddr, t0.Add(time.Duration(i)*time.Second), req("OPTIONS", "ping", "bp", 1, false)))
+	}
+	if w := c.FlushKPI(); w.Messages != 0 || w.Retransmissions != 0 {
+		t.Fatalf("OPTIONS leaked into window totals: %+v", w)
+	}
+	if got := testutil.ToFloat64(c.m.retrans.WithLabelValues("request", "OPTIONS", "carrier1", "out")); got != 4 {
+		t.Fatalf("Prometheus must still count OPTIONS retransmissions: %v", got)
+	}
+}

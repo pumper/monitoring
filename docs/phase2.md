@@ -16,8 +16,11 @@ run.
 - **Retransmission rate per slot.** sip-kpi writes per-window totals (all SIP
   messages, retransmissions, duplicate finals, timeouts) to `sip_kpi_windows`
   (migration 0004); the capacity report's `retransmission_pct` is
-  retransmissions / all SIP messages inside the slot, null when sip-kpi wrote
-  nothing. Tested in `TestTransactionKPIs` and `TestBuildPointsSIPWindows`.
+  retransmissions / all call-signaling messages (INVITE, ACK, BYE, CANCEL, UPDATE,
+  PRACK, REFER, INFO, MESSAGE) inside the slot, null when sip-kpi wrote nothing.
+  OPTIONS/REGISTER/SUBSCRIBE/NOTIFY are left out of these totals (an unanswered
+  trunk ping is retransmitted by design and swamped the rate with no calls
+  running); Prometheus still counts every method. Tested in `TestTransactionKPIs` and `TestBuildPointsSIPWindows`.
 - **RTCP in the capacity report.** The heplify BPF only matched SIP ports, so
   RTCP never left the PBX host even with `capture_mode: RTCP`. The rendered BPF
   now also matches RTCP in the kernel (RTP port range, version 2, packet type

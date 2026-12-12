@@ -38,7 +38,7 @@ if [ "${CAPTURE_RTCP:-true}" = "true" ]; then
 fi
 # Keep non-first IP fragments of large UDP SIP messages (they carry no ports);
 # heplify reassembles them (ipfragments=true).
-bpf="$bpf or (ip[6:2] & 0x1fff != 0)"
+bpf="$bpf or (udp and ip[6:2] & 0x1fff != 0)"
 disc="[]"
 if [ -n "${HEPLIFY_CAPTURE_DISCARD_METHODS:-}" ]; then
   disc="[$(echo "$HEPLIFY_CAPTURE_DISCARD_METHODS" | tr ',' '\n' | sed '/^$/d' | sed 's/.*/"&"/' | paste -sd, -)]"

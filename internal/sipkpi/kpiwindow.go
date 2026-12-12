@@ -25,6 +25,19 @@ type KPIWindow struct {
 
 func (w KPIWindow) empty() bool { return w == KPIWindow{} }
 
+// callMethod reports whether a method belongs to call signaling. The window
+// totals (and so the capacity report's retransmission rate) leave out
+// keepalive and registration traffic: an unanswered trunk OPTIONS ping is
+// retransmitted by design and would swamp the rate during a quiet test. The
+// Prometheus counters still count every method.
+func callMethod(m string) bool {
+	switch m {
+	case "INVITE", "ACK", "BYE", "CANCEL", "UPDATE", "PRACK", "REFER", "INFO", "MESSAGE":
+		return true
+	}
+	return false
+}
+
 // FlushKPI returns the accumulated totals and resets them.
 func (c *Collector) FlushKPI() KPIWindow {
 	c.mu.Lock()
