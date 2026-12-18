@@ -61,6 +61,27 @@ func TestPipelineEndToEnd(t *testing.T) {
 	}
 }
 
+// Calls whose legs carry no SIP Call-ID (originate legs) once made the whole
+// finalize batch fail on calls.sip_call_ids NOT NULL, so no call was stored.
+func TestCallsWithoutSIPCallIDDoNotBlockOthers(t *testing.T) {
+	e := pipeline.Start(t, pipeline.Options{})
+	g := synth.NewGen(12)
+	start := time.Now().UTC().Add(-20 * time.Minute)
+	for i := 0; i < 6; i++ {
+		for _, ev := range g.Events(&synth.Call{Start: start.Add(time.Duration(i) * time.Second), DCreate: 30 * time.Millisecond,
+			SRD: 800 * time.Millisecond, RingTime: 3 * time.Second, Hold: 20 * time.Second, Outcome: synth.Answered,
+			InGateway: "gwIn", OutGateway: "gwOut", Destination: "09121234567", RTPInPackets: 1000, RTPOutPackets: 1000,
+			NoSIPCallID: i%2 == 0}) {
+			e.ESL.Broadcast(ev.Headers)
+		}
+	}
+	e.ESL.Broadcast(g.Heartbeat(time.Now(), 5))
+	e.WaitFor(30*time.Second, "all calls stored", func() bool { return e.Count(`SELECT count(*) FROM calls`) == 6 })
+	if n := e.Count(`SELECT count(*) FROM calls WHERE cardinality(sip_call_ids)=0`); n != 3 {
+		t.Fatalf("calls without sip call ids: %d", n)
+	}
+}
+
 func postBatch(t *testing.T, e *pipeline.Env, b event.Batch) (int, event.IngestResponse) {
 	var buf bytes.Buffer
 	zw := gzip.NewWriter(&buf)

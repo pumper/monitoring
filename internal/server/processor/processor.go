@@ -316,7 +316,19 @@ func (p *Processor) finalizeCalls(ctx context.Context, ids []string) error {
 			} else if c.BLeg != nil {
 				caller, dest = c.BLeg.Caller, c.BLeg.Destination
 			}
-			if err := p.store.UpsertCall(ctx, tx, c, class, runID, caller, dest); err != nil {
+			// A savepoint per call: one call that cannot be stored must not roll
+			// back (and so block) every other call of the batch.
+			sp, err := tx.Begin(ctx)
+			if err != nil {
+				return err
+			}
+			if err := p.store.UpsertCall(ctx, sp, c, class, runID, caller, dest); err != nil {
+				_ = sp.Rollback(ctx)
+				p.M.errors.WithLabelValues("finalize_call").Inc()
+				p.log.Warn("call not stored, skipped", "call_id", c.CallID, "err", err.Error())
+				continue
+			}
+			if err := sp.Commit(ctx); err != nil {
 				return err
 			}
 			p.M.calls.WithLabelValues(c.Type, class).Inc()

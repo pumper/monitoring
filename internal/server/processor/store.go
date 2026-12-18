@@ -310,7 +310,7 @@ ON CONFLICT (call_id, start_at) DO UPDATE SET
 		c.ALeg != nil && !c.ALeg.Answered.IsZero(), bCreated, bProg, aProg, ans,
 		c.DCreate, c.SRD, c.PDD, c.AnswerDelay, c.AHT, c.ACT, c.FinalSIP, c.RespClass, nullStr(c.NERCat), c.Producer,
 		c.ReleaseParty, nullStr(c.HangupCause), aCause, c.Eligible, c.Blocked, nullStr(c.BlockReason), c.MediaBypassed,
-		worst, media, c.SIPCallIDs, c.Complete)
+		worst, media, nonNilStrings(c.SIPCallIDs), c.Complete)
 	return err
 }
 
@@ -349,4 +349,14 @@ func (s *Store) Exec(ctx context.Context, sql string, args ...any) error {
 		return fmt.Errorf("%s: %w", sql, err)
 	}
 	return nil
+}
+
+// nonNilStrings returns an empty slice for nil: pgx sends a nil slice as SQL
+// NULL, and calls.sip_call_ids is NOT NULL. Calls made only of legs without a
+// SIP Call-ID (originate legs) have no ids.
+func nonNilStrings(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
 }

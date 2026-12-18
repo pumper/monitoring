@@ -41,6 +41,7 @@ type Call struct {
 	Destination string
 	Test        bool
 	Bypass      bool
+	NoSIPCallID bool // legs carry no variable_sip_call_id (originate legs)
 	// RTP in/out per leg (answered, not bypassed).
 	RTPInPackets, RTPOutPackets int64
 	RTPLossRate                 float64 // fraction lost on A-leg inbound
@@ -94,7 +95,9 @@ func (g *Gen) legHeaders(name string, at time.Time, l *leg, c *Call) map[string]
 	h["Channel-Call-UUID"] = l.callUUID
 	h["variable_call_uuid"] = l.callUUID
 	h["variable_uuid"] = l.uid
-	h["variable_sip_call_id"] = l.sipCallID
+	if !c.NoSIPCallID {
+		h["variable_sip_call_id"] = l.sipCallID
+	}
 	h["variable_sofia_profile_name"] = l.profile
 	h["Channel-Name"] = "sofia/" + l.profile + "/" + c.Destination
 	h["Caller-Caller-ID-Number"] = "0211234567"
