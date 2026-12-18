@@ -369,12 +369,12 @@ GW_NOTE = ("**Attempts** = INVITEs received from the trunk (bids) plus INVITEs s
            "**INVITEs sent** are the PBX's outbound INVITEs on the trunk; **2xx-6xx** are their final SIP responses (a call with no final response is *no final*). "
            "**MOS, jitter and loss** describe the audio received *from the trunk* (E-model per call, bypassed calls and codecs without parameters are left out). "
            "**Delay** is SIP signalling delay (PDD, SRD, D_create), in ms. One-way media delay is not measured. "
-           "A bucket with no calls has no row, and a metric with no data stays empty, never 0. "
+           "The gateway list only has trunks with calls in the selected time range: widen the range if yours is missing. A bucket with no calls has no row, and a metric with no data stays empty, never 0. "
            "**Export:** panel *Export (all data)* menu > Inspect > Data > tick *Download for Excel* > Download CSV (one file, opens in Excel).")
 GW_VARS = [
     {"name": "gateway", "label": "Gateway / trunk", "type": "query", "datasource": PG, "refresh": 2, "multi": False, "includeAll": False,
      "sort": 1, "current": {},
-     "query": "SELECT g FROM (SELECT in_gateway AS g FROM calls WHERE in_gateway <> '' UNION SELECT out_gateway FROM calls WHERE out_gateway <> '') t ORDER BY 1"},
+     "query": "SELECT g FROM (SELECT in_gateway AS g FROM calls WHERE in_gateway <> '' AND is_bid AND $__timeFilter(start_at) UNION SELECT out_gateway FROM calls WHERE out_gateway <> '' AND is_seizure AND $__timeFilter(start_at)) t WHERE g NOT LIKE 'profile:%' ORDER BY 1"},
     TC,
     {"name": "bucket", "label": "Group by", "type": "custom", "query": "1 minute : 1 minute,5 minutes : 5 minutes,15 minutes : 15 minutes,1 hour : 1 hour,1 day : 1 day",
      "current": {"text": "5 minutes", "value": "5 minutes"}, "multi": False, "includeAll": False,
@@ -388,6 +388,7 @@ p = [text("What the numbers mean", GW_NOTE, 0, 0, h=5),
      ts_sql("Final responses to INVITEs sent (2xx-6xx)", SQL_CLASSES, 12, 21, desc="Final SIP code of the decisive outbound INVITE, by class."),
      table_sql("Export (all data)", SQL_EXPORT, 0, 29, h=12, desc="One row per time bucket with every figure above. Menu > Inspect > Data > Download for Excel > Download CSV.")]
 boards["gateway_report"] = dashboard("pbx-gateway-report", "PBX Gateway report", p, GW_VARS, ["gateways", "calls"])
+boards["gateway_report"]["time"] = {"from": "now-7d", "to": "now"}  # reports look back; the 6h default is usually empty on a quiet PBX
 
 # ---------------- Capacity ----------------
 CAP_SQL = """WITH run AS (SELECT * FROM test_runs WHERE id = (${run:sqlstring})::bigint)
