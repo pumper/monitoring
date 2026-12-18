@@ -1,0 +1,494 @@
+{
+ "annotations": {
+  "list": [
+   {
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "monitoring-pg"
+    },
+    "enable": true,
+    "iconColor": "purple",
+    "name": "Test runs",
+    "target": {
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "SELECT extract(epoch from at)*1000 AS time, extract(epoch from end_at)*1000 AS timeend, title AS text, array_to_string(tags, ',') AS tags FROM alert_annotations WHERE $__timeFilter(at)"
+    }
+   }
+  ]
+ },
+ "description": "",
+ "editable": false,
+ "graphTooltip": 1,
+ "links": [
+  {
+   "asDropdown": true,
+   "tags": [
+    "pbx-monitoring"
+   ],
+   "title": "PBX Monitoring",
+   "type": "dashboards"
+  }
+ ],
+ "panels": [
+  {
+   "gridPos": {
+    "h": 5,
+    "w": 24,
+    "x": 0,
+    "y": 0
+   },
+   "id": 1,
+   "options": {
+    "content": "**Attempts** = INVITEs received from the trunk (bids) plus INVITEs sent on it (seizures). **INVITEs sent** are the PBX's outbound INVITEs on the trunk; **2xx-6xx** are their final SIP responses (a call with no final response is *no final*). **MOS, jitter and loss** describe the audio received *from the trunk* (E-model per call, bypassed calls and codecs without parameters are left out). **Delay** is SIP signalling delay (PDD, SRD, D_create), in ms. One-way media delay is not measured. A bucket with no calls has no row, and a metric with no data stays empty, never 0. **Export:** panel *Export (all data)* menu > Inspect > Data > tick *Download for Excel* > Download CSV (one file, opens in Excel).",
+    "mode": "markdown"
+   },
+   "title": "What the numbers mean",
+   "type": "text"
+  },
+  {
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "monitoring-pg"
+   },
+   "description": "E-model MOS of the audio received from the trunk, per call, then avg / 5th percentile / min per bucket. Empty when no relayed call had media stats.",
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "fillOpacity": 10,
+      "lineWidth": 1
+     },
+     "noValue": "not available",
+     "unit": "none"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 5
+   },
+   "id": 2,
+   "options": {
+    "legend": {
+     "calcs": [
+      "mean",
+      "max"
+     ],
+     "displayMode": "table",
+     "placement": "bottom"
+    }
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "monitoring-pg"
+     },
+     "editorMode": "code",
+     "format": "time_series",
+     "rawQuery": true,
+     "rawSql": "WITH g AS (\n  SELECT date_bin(${bucket:sqlstring}::interval, start_at, timestamptz '2000-01-01') AS time,\n    (is_seizure AND out_gateway = ${gateway:sqlstring}) AS is_out,\n    (is_bid AND in_gateway = ${gateway:sqlstring}) AS is_in,\n    answered, final_sip_code AS code, pdd_ms, srd_ms, d_create_ms, answer_delay_ms,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'b' ELSE media->'a' END AS m\n  FROM calls\n  WHERE $__timeFilter(start_at) AND traffic_class = ${traffic:sqlstring}\n    AND ((is_bid AND in_gateway = ${gateway:sqlstring}) OR (is_seizure AND out_gateway = ${gateway:sqlstring}))\n), x AS (\n  SELECT *, CASE WHEN m IS NOT NULL AND COALESCE((m->>'rated')::boolean, true) THEN (m->>'mos')::float8 END AS mos,\n    CASE WHEN m IS NOT NULL THEN (m->>'jitter_rms_ms')::float8 END AS jitter,\n    CASE WHEN m IS NOT NULL THEN (m->>'loss_pct')::float8 END AS loss\n  FROM g\n)\nSELECT time, round((avg(mos))::numeric, 2) AS \"MOS avg\", round((percentile_cont(0.05) WITHIN GROUP (ORDER BY mos))::numeric, 2) AS \"MOS P05\", round((min(mos))::numeric, 2) AS \"MOS min\" FROM x GROUP BY time ORDER BY time",
+     "refId": "A"
+    }
+   ],
+   "title": "MOS (audio from the trunk)",
+   "type": "timeseries"
+  },
+  {
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "monitoring-pg"
+   },
+   "description": "Root of FreeSWITCH's interarrival variance, per call; not RFC 3550 jitter.",
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "fillOpacity": 10,
+      "lineWidth": 1
+     },
+     "noValue": "not available",
+     "unit": "ms"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 5
+   },
+   "id": 3,
+   "options": {
+    "legend": {
+     "calcs": [
+      "mean",
+      "max"
+     ],
+     "displayMode": "table",
+     "placement": "bottom"
+    }
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "monitoring-pg"
+     },
+     "editorMode": "code",
+     "format": "time_series",
+     "rawQuery": true,
+     "rawSql": "WITH g AS (\n  SELECT date_bin(${bucket:sqlstring}::interval, start_at, timestamptz '2000-01-01') AS time,\n    (is_seizure AND out_gateway = ${gateway:sqlstring}) AS is_out,\n    (is_bid AND in_gateway = ${gateway:sqlstring}) AS is_in,\n    answered, final_sip_code AS code, pdd_ms, srd_ms, d_create_ms, answer_delay_ms,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'b' ELSE media->'a' END AS m\n  FROM calls\n  WHERE $__timeFilter(start_at) AND traffic_class = ${traffic:sqlstring}\n    AND ((is_bid AND in_gateway = ${gateway:sqlstring}) OR (is_seizure AND out_gateway = ${gateway:sqlstring}))\n), x AS (\n  SELECT *, CASE WHEN m IS NOT NULL AND COALESCE((m->>'rated')::boolean, true) THEN (m->>'mos')::float8 END AS mos,\n    CASE WHEN m IS NOT NULL THEN (m->>'jitter_rms_ms')::float8 END AS jitter,\n    CASE WHEN m IS NOT NULL THEN (m->>'loss_pct')::float8 END AS loss\n  FROM g\n)\nSELECT time, round((avg(jitter))::numeric, 2) AS \"jitter avg\", round((percentile_cont(0.95) WITHIN GROUP (ORDER BY jitter))::numeric, 2) AS \"jitter P95\", round((max(jitter))::numeric, 2) AS \"jitter max\" FROM x GROUP BY time ORDER BY time",
+     "refId": "A"
+    }
+   ],
+   "title": "Jitter (RMS)",
+   "type": "timeseries"
+  },
+  {
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "monitoring-pg"
+   },
+   "description": "",
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "fillOpacity": 10,
+      "lineWidth": 1
+     },
+     "noValue": "not available",
+     "unit": "percent"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 13
+   },
+   "id": 4,
+   "options": {
+    "legend": {
+     "calcs": [
+      "mean",
+      "max"
+     ],
+     "displayMode": "table",
+     "placement": "bottom"
+    }
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "monitoring-pg"
+     },
+     "editorMode": "code",
+     "format": "time_series",
+     "rawQuery": true,
+     "rawSql": "WITH g AS (\n  SELECT date_bin(${bucket:sqlstring}::interval, start_at, timestamptz '2000-01-01') AS time,\n    (is_seizure AND out_gateway = ${gateway:sqlstring}) AS is_out,\n    (is_bid AND in_gateway = ${gateway:sqlstring}) AS is_in,\n    answered, final_sip_code AS code, pdd_ms, srd_ms, d_create_ms, answer_delay_ms,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'b' ELSE media->'a' END AS m\n  FROM calls\n  WHERE $__timeFilter(start_at) AND traffic_class = ${traffic:sqlstring}\n    AND ((is_bid AND in_gateway = ${gateway:sqlstring}) OR (is_seizure AND out_gateway = ${gateway:sqlstring}))\n), x AS (\n  SELECT *, CASE WHEN m IS NOT NULL AND COALESCE((m->>'rated')::boolean, true) THEN (m->>'mos')::float8 END AS mos,\n    CASE WHEN m IS NOT NULL THEN (m->>'jitter_rms_ms')::float8 END AS jitter,\n    CASE WHEN m IS NOT NULL THEN (m->>'loss_pct')::float8 END AS loss\n  FROM g\n)\nSELECT time, round((avg(loss))::numeric, 2) AS \"loss avg\", round((max(loss))::numeric, 2) AS \"loss max\" FROM x GROUP BY time ORDER BY time",
+     "refId": "A"
+    }
+   ],
+   "title": "Packet loss",
+   "type": "timeseries"
+  },
+  {
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "monitoring-pg"
+   },
+   "description": "Outbound INVITEs only. PDD = post-dial delay, SRD = session request delay, D_create = INVITE creation delay.",
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "fillOpacity": 10,
+      "lineWidth": 1
+     },
+     "noValue": "not available",
+     "unit": "ms"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 13
+   },
+   "id": 5,
+   "options": {
+    "legend": {
+     "calcs": [
+      "mean",
+      "max"
+     ],
+     "displayMode": "table",
+     "placement": "bottom"
+    }
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "monitoring-pg"
+     },
+     "editorMode": "code",
+     "format": "time_series",
+     "rawQuery": true,
+     "rawSql": "WITH g AS (\n  SELECT date_bin(${bucket:sqlstring}::interval, start_at, timestamptz '2000-01-01') AS time,\n    (is_seizure AND out_gateway = ${gateway:sqlstring}) AS is_out,\n    (is_bid AND in_gateway = ${gateway:sqlstring}) AS is_in,\n    answered, final_sip_code AS code, pdd_ms, srd_ms, d_create_ms, answer_delay_ms,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'b' ELSE media->'a' END AS m\n  FROM calls\n  WHERE $__timeFilter(start_at) AND traffic_class = ${traffic:sqlstring}\n    AND ((is_bid AND in_gateway = ${gateway:sqlstring}) OR (is_seizure AND out_gateway = ${gateway:sqlstring}))\n), x AS (\n  SELECT *, CASE WHEN m IS NOT NULL AND COALESCE((m->>'rated')::boolean, true) THEN (m->>'mos')::float8 END AS mos,\n    CASE WHEN m IS NOT NULL THEN (m->>'jitter_rms_ms')::float8 END AS jitter,\n    CASE WHEN m IS NOT NULL THEN (m->>'loss_pct')::float8 END AS loss\n  FROM g\n)\nSELECT time, round((avg(pdd_ms) FILTER (WHERE is_out))::numeric, 2) AS \"PDD avg\", round((percentile_cont(0.95) WITHIN GROUP (ORDER BY pdd_ms) FILTER (WHERE is_out))::numeric, 2) AS \"PDD P95\", round((avg(srd_ms) FILTER (WHERE is_out))::numeric, 2) AS \"SRD avg\", round((percentile_cont(0.95) WITHIN GROUP (ORDER BY srd_ms) FILTER (WHERE is_out))::numeric, 2) AS \"SRD P95\", round((avg(d_create_ms) FILTER (WHERE is_out))::numeric, 2) AS \"D_create avg\" FROM x GROUP BY time ORDER BY time",
+     "refId": "A"
+    }
+   ],
+   "title": "SIP delay (PDD, SRD, D_create)",
+   "type": "timeseries"
+  },
+  {
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "monitoring-pg"
+   },
+   "description": "",
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "fillOpacity": 10,
+      "lineWidth": 1
+     },
+     "noValue": "not available",
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 21
+   },
+   "id": 6,
+   "options": {
+    "legend": {
+     "calcs": [
+      "mean",
+      "max"
+     ],
+     "displayMode": "table",
+     "placement": "bottom"
+    }
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "monitoring-pg"
+     },
+     "editorMode": "code",
+     "format": "time_series",
+     "rawQuery": true,
+     "rawSql": "WITH g AS (\n  SELECT date_bin(${bucket:sqlstring}::interval, start_at, timestamptz '2000-01-01') AS time,\n    (is_seizure AND out_gateway = ${gateway:sqlstring}) AS is_out,\n    (is_bid AND in_gateway = ${gateway:sqlstring}) AS is_in,\n    answered, final_sip_code AS code, pdd_ms, srd_ms, d_create_ms, answer_delay_ms,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'b' ELSE media->'a' END AS m\n  FROM calls\n  WHERE $__timeFilter(start_at) AND traffic_class = ${traffic:sqlstring}\n    AND ((is_bid AND in_gateway = ${gateway:sqlstring}) OR (is_seizure AND out_gateway = ${gateway:sqlstring}))\n), x AS (\n  SELECT *, CASE WHEN m IS NOT NULL AND COALESCE((m->>'rated')::boolean, true) THEN (m->>'mos')::float8 END AS mos,\n    CASE WHEN m IS NOT NULL THEN (m->>'jitter_rms_ms')::float8 END AS jitter,\n    CASE WHEN m IS NOT NULL THEN (m->>'loss_pct')::float8 END AS loss\n  FROM g\n)\nSELECT time, count(*) AS \"attempts\", count(*) FILTER (WHERE is_out) AS \"INVITEs sent\", count(*) FILTER (WHERE is_in) AS \"INVITEs received\", count(*) FILTER (WHERE answered) AS \"answered\" FROM x GROUP BY time ORDER BY time",
+     "refId": "A"
+    }
+   ],
+   "title": "Attempts and INVITEs",
+   "type": "timeseries"
+  },
+  {
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "monitoring-pg"
+   },
+   "description": "Final SIP code of the decisive outbound INVITE, by class.",
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "fillOpacity": 10,
+      "lineWidth": 1
+     },
+     "noValue": "not available",
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 21
+   },
+   "id": 7,
+   "options": {
+    "legend": {
+     "calcs": [
+      "mean",
+      "max"
+     ],
+     "displayMode": "table",
+     "placement": "bottom"
+    }
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "monitoring-pg"
+     },
+     "editorMode": "code",
+     "format": "time_series",
+     "rawQuery": true,
+     "rawSql": "WITH g AS (\n  SELECT date_bin(${bucket:sqlstring}::interval, start_at, timestamptz '2000-01-01') AS time,\n    (is_seizure AND out_gateway = ${gateway:sqlstring}) AS is_out,\n    (is_bid AND in_gateway = ${gateway:sqlstring}) AS is_in,\n    answered, final_sip_code AS code, pdd_ms, srd_ms, d_create_ms, answer_delay_ms,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'b' ELSE media->'a' END AS m\n  FROM calls\n  WHERE $__timeFilter(start_at) AND traffic_class = ${traffic:sqlstring}\n    AND ((is_bid AND in_gateway = ${gateway:sqlstring}) OR (is_seizure AND out_gateway = ${gateway:sqlstring}))\n), x AS (\n  SELECT *, CASE WHEN m IS NOT NULL AND COALESCE((m->>'rated')::boolean, true) THEN (m->>'mos')::float8 END AS mos,\n    CASE WHEN m IS NOT NULL THEN (m->>'jitter_rms_ms')::float8 END AS jitter,\n    CASE WHEN m IS NOT NULL THEN (m->>'loss_pct')::float8 END AS loss\n  FROM g\n)\nSELECT time, count(*) FILTER (WHERE is_out AND code BETWEEN 200 AND 299) AS \"2xx\", count(*) FILTER (WHERE is_out AND code BETWEEN 300 AND 399) AS \"3xx\", count(*) FILTER (WHERE is_out AND code BETWEEN 400 AND 499) AS \"4xx\", count(*) FILTER (WHERE is_out AND code BETWEEN 500 AND 599) AS \"5xx\", count(*) FILTER (WHERE is_out AND code BETWEEN 600 AND 699) AS \"6xx\", count(*) FILTER (WHERE is_out AND code IS NULL) AS \"no final\" FROM x GROUP BY time ORDER BY time",
+     "refId": "A"
+    }
+   ],
+   "title": "Final responses to INVITEs sent (2xx-6xx)",
+   "type": "timeseries"
+  },
+  {
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "monitoring-pg"
+   },
+   "description": "One row per time bucket with every figure above. Menu > Inspect > Data > Download for Excel > Download CSV.",
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "filterable": true
+     },
+     "noValue": "no rows"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 12,
+    "w": 24,
+    "x": 0,
+    "y": 29
+   },
+   "id": 8,
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "monitoring-pg"
+     },
+     "editorMode": "code",
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "WITH g AS (\n  SELECT date_bin(${bucket:sqlstring}::interval, start_at, timestamptz '2000-01-01') AS time,\n    (is_seizure AND out_gateway = ${gateway:sqlstring}) AS is_out,\n    (is_bid AND in_gateway = ${gateway:sqlstring}) AS is_in,\n    answered, final_sip_code AS code, pdd_ms, srd_ms, d_create_ms, answer_delay_ms,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'b' ELSE media->'a' END AS m\n  FROM calls\n  WHERE $__timeFilter(start_at) AND traffic_class = ${traffic:sqlstring}\n    AND ((is_bid AND in_gateway = ${gateway:sqlstring}) OR (is_seizure AND out_gateway = ${gateway:sqlstring}))\n), x AS (\n  SELECT *, CASE WHEN m IS NOT NULL AND COALESCE((m->>'rated')::boolean, true) THEN (m->>'mos')::float8 END AS mos,\n    CASE WHEN m IS NOT NULL THEN (m->>'jitter_rms_ms')::float8 END AS jitter,\n    CASE WHEN m IS NOT NULL THEN (m->>'loss_pct')::float8 END AS loss\n  FROM g\n)\nSELECT time AT TIME ZONE 'UTC' AS \"time_utc\", count(*) AS attempts, count(*) FILTER (WHERE is_out) AS invites_sent, count(*) FILTER (WHERE is_in) AS invites_received, count(*) FILTER (WHERE answered) AS answered, count(*) FILTER (WHERE is_out AND code BETWEEN 200 AND 299) AS \"responses_2xx\", count(*) FILTER (WHERE is_out AND code BETWEEN 300 AND 399) AS \"responses_3xx\", count(*) FILTER (WHERE is_out AND code BETWEEN 400 AND 499) AS \"responses_4xx\", count(*) FILTER (WHERE is_out AND code BETWEEN 500 AND 599) AS \"responses_5xx\", count(*) FILTER (WHERE is_out AND code BETWEEN 600 AND 699) AS \"responses_6xx\", count(*) FILTER (WHERE is_out AND code IS NULL) AS responses_none, round((avg(mos))::numeric, 2) AS mos_avg, round((percentile_cont(0.05) WITHIN GROUP (ORDER BY mos))::numeric, 2) AS mos_p05, round((min(mos))::numeric, 2) AS mos_min, round((avg(jitter))::numeric, 2) AS jitter_avg_ms, round((percentile_cont(0.95) WITHIN GROUP (ORDER BY jitter))::numeric, 2) AS jitter_p95_ms, round((max(jitter))::numeric, 2) AS jitter_max_ms, round((avg(loss))::numeric, 2) AS loss_avg_pct, round((max(loss))::numeric, 2) AS loss_max_pct, round((avg(pdd_ms) FILTER (WHERE is_out))::numeric, 2) AS pdd_avg_ms, round((percentile_cont(0.95) WITHIN GROUP (ORDER BY pdd_ms) FILTER (WHERE is_out))::numeric, 2) AS pdd_p95_ms, round((avg(srd_ms) FILTER (WHERE is_out))::numeric, 2) AS srd_avg_ms, round((percentile_cont(0.95) WITHIN GROUP (ORDER BY srd_ms) FILTER (WHERE is_out))::numeric, 2) AS srd_p95_ms, round((avg(d_create_ms) FILTER (WHERE is_out))::numeric, 2) AS d_create_avg_ms, round((avg(answer_delay_ms) FILTER (WHERE is_out AND answered))::numeric, 2) AS answer_delay_avg_ms, count(mos) AS calls_with_media FROM x GROUP BY time ORDER BY time",
+     "refId": "A"
+    }
+   ],
+   "title": "Export (all data)",
+   "type": "table"
+  }
+ ],
+ "refresh": "1m",
+ "schemaVersion": 39,
+ "tags": [
+  "pbx-monitoring",
+  "gateways",
+  "calls"
+ ],
+ "templating": {
+  "list": [
+   {
+    "current": {},
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "monitoring-pg"
+    },
+    "includeAll": false,
+    "label": "Gateway / trunk",
+    "multi": false,
+    "name": "gateway",
+    "query": "SELECT g FROM (SELECT in_gateway AS g FROM calls WHERE in_gateway <> '' UNION SELECT out_gateway FROM calls WHERE out_gateway <> '') t ORDER BY 1",
+    "refresh": 2,
+    "sort": 1,
+    "type": "query"
+   },
+   {
+    "current": {
+     "text": "production",
+     "value": "production"
+    },
+    "includeAll": false,
+    "label": "Traffic class",
+    "multi": false,
+    "name": "traffic",
+    "options": [
+     {
+      "selected": true,
+      "text": "production",
+      "value": "production"
+     },
+     {
+      "selected": false,
+      "text": "test_run",
+      "value": "test_run"
+     },
+     {
+      "selected": false,
+      "text": "test_excluded",
+      "value": "test_excluded"
+     }
+    ],
+    "query": "production,test_run,test_excluded",
+    "type": "custom"
+   },
+   {
+    "current": {
+     "text": "5 minutes",
+     "value": "5 minutes"
+    },
+    "includeAll": false,
+    "label": "Group by",
+    "multi": false,
+    "name": "bucket",
+    "options": [
+     {
+      "selected": false,
+      "text": "1 minute",
+      "value": "1 minute"
+     },
+     {
+      "selected": true,
+      "text": "5 minutes",
+      "value": "5 minutes"
+     },
+     {
+      "selected": false,
+      "text": "15 minutes",
+      "value": "15 minutes"
+     },
+     {
+      "selected": false,
+      "text": "1 hour",
+      "value": "1 hour"
+     },
+     {
+      "selected": false,
+      "text": "1 day",
+      "value": "1 day"
+     }
+    ],
+    "query": "1 minute : 1 minute,5 minutes : 5 minutes,15 minutes : 15 minutes,1 hour : 1 hour,1 day : 1 day",
+    "type": "custom"
+   }
+  ]
+ },
+ "time": {
+  "from": "now-6h",
+  "to": "now"
+ },
+ "timezone": "utc",
+ "title": "PBX Gateway report",
+ "uid": "pbx-gateway-report",
+ "version": 1
+}

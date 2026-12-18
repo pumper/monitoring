@@ -97,7 +97,7 @@ func TestDashboardsStructure(t *testing.T) {
 	ds := datasourceUIDs(t)
 	uids := map[string]string{}
 	want := []string{"pbx-overview", "pbx-traffic", "pbx-quality", "pbx-delays", "pbx-codes", "pbx-sip", "pbx-gateways",
-		"pbx-media", "pbx-host", "pbx-security", "pbx-pipeline", "pbx-call-search", "pbx-call-detail", "pbx-capacity"}
+		"pbx-media", "pbx-host", "pbx-security", "pbx-pipeline", "pbx-call-search", "pbx-call-detail", "pbx-gateway-report", "pbx-capacity"}
 	for f, d := range loadDashboards(t) {
 		if d.UID == "" || d.Title == "" {
 			t.Errorf("%s: missing uid/title", f)

@@ -318,6 +318,77 @@ p = [table_sql("Recent calls (click call_id to open it here)", DETAIL_RECENT, 0,
      table_sql("Media (E-model per direction; bypassed calls have no row)", DETAIL_MEDIA, 0, 20, h=4, desc=HINT)]
 boards["detail"] = dashboard("pbx-call-detail", "PBX Call detail", p, [tvar("call_id", "call_id"), cvar("homer_url", "__HOMER_PUBLIC_URL__"), cvar("homer_retention", "__HOMER_RETENTION_HOURS__ hours")], ["calls"])
 
+# ---------------- Gateway / trunk report ----------------
+# One gateway or trunk, one row per time bucket, all figures from the calls table.
+# A call counts for the gateway when it was a bid (INVITE received from it) or a
+# seizure (INVITE sent on it). Media is the audio RECEIVED FROM that trunk:
+# A-leg media for bids, B-leg media for seizures.
+GWR_BASE = """WITH g AS (
+  SELECT date_bin(${bucket:sqlstring}::interval, start_at, timestamptz '2000-01-01') AS time,
+    (is_seizure AND out_gateway = ${gateway:sqlstring}) AS is_out,
+    (is_bid AND in_gateway = ${gateway:sqlstring}) AS is_in,
+    answered, final_sip_code AS code, pdd_ms, srd_ms, d_create_ms, answer_delay_ms,
+    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'b' ELSE media->'a' END AS m
+  FROM calls
+  WHERE $__timeFilter(start_at) AND traffic_class = ${traffic:sqlstring}
+    AND ((is_bid AND in_gateway = ${gateway:sqlstring}) OR (is_seizure AND out_gateway = ${gateway:sqlstring}))
+), x AS (
+  SELECT *, CASE WHEN m IS NOT NULL AND COALESCE((m->>'rated')::boolean, true) THEN (m->>'mos')::float8 END AS mos,
+    CASE WHEN m IS NOT NULL THEN (m->>'jitter_rms_ms')::float8 END AS jitter,
+    CASE WHEN m IS NOT NULL THEN (m->>'loss_pct')::float8 END AS loss
+  FROM g
+)
+"""
+def gwr(select_cols, order=True):
+    return GWR_BASE + "SELECT time, " + select_cols + " FROM x GROUP BY time" + (" ORDER BY time" if order else "")
+R2 = lambda e: f"round(({e})::numeric, 2)"
+Q = lambda p, c: f"percentile_cont({p}) WITHIN GROUP (ORDER BY {c})"
+SQL_MOS = gwr(f'{R2("avg(mos)")} AS "MOS avg", {R2(Q(0.05, "mos"))} AS "MOS P05", {R2("min(mos)")} AS "MOS min"')
+SQL_JIT = gwr(f'{R2("avg(jitter)")} AS "jitter avg", {R2(Q(0.95, "jitter"))} AS "jitter P95", {R2("max(jitter)")} AS "jitter max"')
+SQL_LOSS = gwr(f'{R2("avg(loss)")} AS "loss avg", {R2("max(loss)")} AS "loss max"')
+SQL_DELAY = gwr(f'{R2("avg(pdd_ms) FILTER (WHERE is_out)")} AS "PDD avg", {R2(Q(0.95, "pdd_ms") + " FILTER (WHERE is_out)")} AS "PDD P95", '
+                f'{R2("avg(srd_ms) FILTER (WHERE is_out)")} AS "SRD avg", {R2(Q(0.95, "srd_ms") + " FILTER (WHERE is_out)")} AS "SRD P95", '
+                f'{R2("avg(d_create_ms) FILTER (WHERE is_out)")} AS "D_create avg"')
+SQL_COUNTS = gwr('count(*) AS "attempts", count(*) FILTER (WHERE is_out) AS "INVITEs sent", count(*) FILTER (WHERE is_in) AS "INVITEs received", count(*) FILTER (WHERE answered) AS "answered"')
+SQL_CLASSES = gwr(", ".join(f'count(*) FILTER (WHERE is_out AND code BETWEEN {n}00 AND {n}99) AS "{n}xx"' for n in (2, 3, 4, 5, 6)) +
+                  ', count(*) FILTER (WHERE is_out AND code IS NULL) AS "no final"')
+GWR_COLS = (
+    'count(*) AS attempts, count(*) FILTER (WHERE is_out) AS invites_sent, count(*) FILTER (WHERE is_in) AS invites_received, '
+    'count(*) FILTER (WHERE answered) AS answered, ' +
+    ", ".join(f'count(*) FILTER (WHERE is_out AND code BETWEEN {n}00 AND {n}99) AS "responses_{n}xx"' for n in (2, 3, 4, 5, 6)) +
+    ', count(*) FILTER (WHERE is_out AND code IS NULL) AS responses_none, ' +
+    f'{R2("avg(mos)")} AS mos_avg, {R2(Q(0.05, "mos"))} AS mos_p05, {R2("min(mos)")} AS mos_min, '
+    f'{R2("avg(jitter)")} AS jitter_avg_ms, {R2(Q(0.95, "jitter"))} AS jitter_p95_ms, {R2("max(jitter)")} AS jitter_max_ms, '
+    f'{R2("avg(loss)")} AS loss_avg_pct, {R2("max(loss)")} AS loss_max_pct, '
+    f'{R2("avg(pdd_ms) FILTER (WHERE is_out)")} AS pdd_avg_ms, {R2(Q(0.95, "pdd_ms") + " FILTER (WHERE is_out)")} AS pdd_p95_ms, '
+    f'{R2("avg(srd_ms) FILTER (WHERE is_out)")} AS srd_avg_ms, {R2(Q(0.95, "srd_ms") + " FILTER (WHERE is_out)")} AS srd_p95_ms, '
+    f'{R2("avg(d_create_ms) FILTER (WHERE is_out)")} AS d_create_avg_ms, {R2("avg(answer_delay_ms) FILTER (WHERE is_out AND answered)")} AS answer_delay_avg_ms, '
+    'count(mos) AS calls_with_media')
+SQL_EXPORT = GWR_BASE + "SELECT time AT TIME ZONE 'UTC' AS \"time_utc\", " + GWR_COLS + " FROM x GROUP BY time ORDER BY time"
+GW_NOTE = ("**Attempts** = INVITEs received from the trunk (bids) plus INVITEs sent on it (seizures). "
+           "**INVITEs sent** are the PBX's outbound INVITEs on the trunk; **2xx-6xx** are their final SIP responses (a call with no final response is *no final*). "
+           "**MOS, jitter and loss** describe the audio received *from the trunk* (E-model per call, bypassed calls and codecs without parameters are left out). "
+           "**Delay** is SIP signalling delay (PDD, SRD, D_create), in ms. One-way media delay is not measured. "
+           "A bucket with no calls has no row, and a metric with no data stays empty, never 0. "
+           "**Export:** panel *Export (all data)* menu > Inspect > Data > tick *Download for Excel* > Download CSV (one file, opens in Excel).")
+GW_VARS = [
+    {"name": "gateway", "label": "Gateway / trunk", "type": "query", "datasource": PG, "refresh": 2, "multi": False, "includeAll": False,
+     "sort": 1, "current": {},
+     "query": "SELECT g FROM (SELECT in_gateway AS g FROM calls WHERE in_gateway <> '' UNION SELECT out_gateway FROM calls WHERE out_gateway <> '') t ORDER BY 1"},
+    TC,
+    {"name": "bucket", "label": "Group by", "type": "custom", "query": "1 minute : 1 minute,5 minutes : 5 minutes,15 minutes : 15 minutes,1 hour : 1 hour,1 day : 1 day",
+     "current": {"text": "5 minutes", "value": "5 minutes"}, "multi": False, "includeAll": False,
+     "options": [{"text": v, "value": v, "selected": v == "5 minutes"} for v in ["1 minute", "5 minutes", "15 minutes", "1 hour", "1 day"]]}]
+p = [text("What the numbers mean", GW_NOTE, 0, 0, h=5),
+     ts_sql("MOS (audio from the trunk)", SQL_MOS, 0, 5, unit="none", desc="E-model MOS of the audio received from the trunk, per call, then avg / 5th percentile / min per bucket. Empty when no relayed call had media stats."),
+     ts_sql("Jitter (RMS)", SQL_JIT, 12, 5, unit="ms", desc="Root of FreeSWITCH's interarrival variance, per call; not RFC 3550 jitter."),
+     ts_sql("Packet loss", SQL_LOSS, 0, 13, unit="percent"),
+     ts_sql("SIP delay (PDD, SRD, D_create)", SQL_DELAY, 12, 13, unit="ms", desc="Outbound INVITEs only. PDD = post-dial delay, SRD = session request delay, D_create = INVITE creation delay."),
+     ts_sql("Attempts and INVITEs", SQL_COUNTS, 0, 21),
+     ts_sql("Final responses to INVITEs sent (2xx-6xx)", SQL_CLASSES, 12, 21, desc="Final SIP code of the decisive outbound INVITE, by class."),
+     table_sql("Export (all data)", SQL_EXPORT, 0, 29, h=12, desc="One row per time bucket with every figure above. Menu > Inspect > Data > Download for Excel > Download CSV.")]
+boards["gateway_report"] = dashboard("pbx-gateway-report", "PBX Gateway report", p, GW_VARS, ["gateways", "calls"])
+
 # ---------------- Capacity ----------------
 CAP_SQL = """WITH run AS (SELECT * FROM test_runs WHERE id = (${run:sqlstring})::bigint)
 SELECT s.slot_start AS time,

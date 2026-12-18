@@ -294,3 +294,24 @@ are labelled as planned.
 | Registration KPIs | Out of scope. REGISTER is not stored in HOMER; sip-kpi still counts REGISTER and 401/403/407 per source. |
 | MOS for codecs other than PCMA/PCMU | Only G.711 E-model parameters are configured. |
 | Offered and blocked Erlang in production | Offered traffic is unknown outside registered test runs. |
+
+## Gateway report dashboard
+
+`PBX Gateway report` (uid `pbx-gateway-report`) shows one gateway or trunk, chosen
+in the *Gateway / trunk* variable, with a *Group by* bucket (1 minute to 1 day).
+All figures come from the `calls` table, so they are per call and exact, not
+sampled from Prometheus.
+
+- A call belongs to the gateway when it was a **bid** (INVITE received from it)
+  or a **seizure** (INVITE sent on it). **Attempts** = bids + seizures.
+  **INVITEs sent** = seizures; **INVITEs received** = bids.
+- **2xx / 3xx / 4xx / 5xx / 6xx** = final SIP code class of the decisive
+  outbound INVITE (seizures only); *no final* = no final response recorded.
+- **MOS, jitter, loss** = audio received *from the trunk*: A-leg media for bids,
+  B-leg media for seizures. Bypassed calls and codecs without E-model
+  parameters are excluded; a bucket with no data stays empty.
+- **Delay** = SIP signalling delay (PDD, SRD, D_create, answer delay) for
+  outbound INVITEs. One-way media delay is not measured.
+- **Export**: the *Export (all data)* table has every figure above in one row per
+  bucket. Panel menu > Inspect > Data > tick *Download for Excel* > Download
+  CSV gives a single file that opens in Excel. Grafana OSS cannot write `.xlsx`.
