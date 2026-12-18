@@ -376,9 +376,7 @@ GW_LIST_SQL = ("SELECT g FROM (SELECT in_gateway AS g FROM calls WHERE in_gatewa
                "WHERE g NOT LIKE 'profile:%' ORDER BY 1")
 GW_VARS = [
     {"name": "gateway", "label": "Gateway / trunk", "type": "query", "datasource": PG, "refresh": 1, "multi": False, "includeAll": False,
-     "sort": 1, "current": {}, "definition": GW_LIST_SQL,
-     # Grafana 12 SQL variables need the query as an object; a plain string yields an empty list.
-     "query": {"refId": "gateway-var", "rawQuery": True, "editorMode": "code", "format": "table", "rawSql": GW_LIST_SQL}},
+     "sort": 1, "current": {}, "definition": GW_LIST_SQL, "query": GW_LIST_SQL},
     TC,
     {"name": "bucket", "label": "Group by", "type": "custom", "query": "1 minute : 1 minute,5 minutes : 5 minutes,15 minutes : 15 minutes,1 hour : 1 hour,1 day : 1 day",
      "current": {"text": "5 minutes", "value": "5 minutes"}, "multi": False, "includeAll": False,

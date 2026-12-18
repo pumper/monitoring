@@ -409,13 +409,7 @@
     "label": "Gateway / trunk",
     "multi": false,
     "name": "gateway",
-    "query": {
-     "editorMode": "code",
-     "format": "table",
-     "rawQuery": true,
-     "rawSql": "SELECT g FROM (SELECT in_gateway AS g FROM calls WHERE in_gateway <> '' AND is_bid AND start_at > now() - interval '90 days' UNION SELECT out_gateway FROM calls WHERE out_gateway <> '' AND is_seizure AND start_at > now() - interval '90 days') t WHERE g NOT LIKE 'profile:%' ORDER BY 1",
-     "refId": "gateway-var"
-    },
+    "query": "SELECT g FROM (SELECT in_gateway AS g FROM calls WHERE in_gateway <> '' AND is_bid AND start_at > now() - interval '90 days' UNION SELECT out_gateway FROM calls WHERE out_gateway <> '' AND is_seizure AND start_at > now() - interval '90 days') t WHERE g NOT LIKE 'profile:%' ORDER BY 1",
     "refresh": 1,
     "sort": 1,
     "type": "query"
