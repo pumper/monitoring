@@ -369,13 +369,13 @@ GW_NOTE = ("**Attempts** = INVITEs received from the trunk (bids) plus INVITEs s
            "**INVITEs sent** are the PBX's outbound INVITEs on the trunk; **2xx-6xx** are their final SIP responses (a call with no final response is *no final*). "
            "**MOS, jitter and loss** describe the audio received *from the trunk* (E-model per call, bypassed calls and codecs without parameters are left out). "
            "**Delay** is SIP signalling delay (PDD, SRD, D_create), in ms. One-way media delay is not measured. "
-           "The gateway list only has trunks with calls in the selected time range: widen the range if yours is missing. A bucket with no calls has no row, and a metric with no data stays empty, never 0. "
+           "The gateway list shows trunks with calls in the last 90 days, whatever the time range; a range with no calls for the chosen trunk shows no data. A bucket with no calls has no row, and a metric with no data stays empty, never 0. "
            "**Export:** panel *Export (all data)* menu > Inspect > Data > tick *Download for Excel* > Download CSV (one file, opens in Excel).")
-GW_LIST_SQL = ("SELECT g FROM (SELECT in_gateway AS g FROM calls WHERE in_gateway <> '' AND is_bid AND $__timeFilter(start_at) "
-               "UNION SELECT out_gateway FROM calls WHERE out_gateway <> '' AND is_seizure AND $__timeFilter(start_at)) t "
+GW_LIST_SQL = ("SELECT g FROM (SELECT in_gateway AS g FROM calls WHERE in_gateway <> '' AND is_bid AND start_at > now() - interval '90 days' "
+               "UNION SELECT out_gateway FROM calls WHERE out_gateway <> '' AND is_seizure AND start_at > now() - interval '90 days') t "
                "WHERE g NOT LIKE 'profile:%' ORDER BY 1")
 GW_VARS = [
-    {"name": "gateway", "label": "Gateway / trunk", "type": "query", "datasource": PG, "refresh": 2, "multi": False, "includeAll": False,
+    {"name": "gateway", "label": "Gateway / trunk", "type": "query", "datasource": PG, "refresh": 1, "multi": False, "includeAll": False,
      "sort": 1, "current": {}, "definition": GW_LIST_SQL,
      # Grafana 12 SQL variables need the query as an object; a plain string yields an empty list.
      "query": {"refId": "gateway-var", "rawQuery": True, "editorMode": "code", "format": "table", "rawSql": GW_LIST_SQL}},

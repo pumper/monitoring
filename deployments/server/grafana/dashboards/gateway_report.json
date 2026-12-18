@@ -40,7 +40,7 @@
    },
    "id": 1,
    "options": {
-    "content": "**Attempts** = INVITEs received from the trunk (bids) plus INVITEs sent on it (seizures). **INVITEs sent** are the PBX's outbound INVITEs on the trunk; **2xx-6xx** are their final SIP responses (a call with no final response is *no final*). **MOS, jitter and loss** describe the audio received *from the trunk* (E-model per call, bypassed calls and codecs without parameters are left out). **Delay** is SIP signalling delay (PDD, SRD, D_create), in ms. One-way media delay is not measured. The gateway list only has trunks with calls in the selected time range: widen the range if yours is missing. A bucket with no calls has no row, and a metric with no data stays empty, never 0. **Export:** panel *Export (all data)* menu > Inspect > Data > tick *Download for Excel* > Download CSV (one file, opens in Excel).",
+    "content": "**Attempts** = INVITEs received from the trunk (bids) plus INVITEs sent on it (seizures). **INVITEs sent** are the PBX's outbound INVITEs on the trunk; **2xx-6xx** are their final SIP responses (a call with no final response is *no final*). **MOS, jitter and loss** describe the audio received *from the trunk* (E-model per call, bypassed calls and codecs without parameters are left out). **Delay** is SIP signalling delay (PDD, SRD, D_create), in ms. One-way media delay is not measured. The gateway list shows trunks with calls in the last 90 days, whatever the time range; a range with no calls for the chosen trunk shows no data. A bucket with no calls has no row, and a metric with no data stays empty, never 0. **Export:** panel *Export (all data)* menu > Inspect > Data > tick *Download for Excel* > Download CSV (one file, opens in Excel).",
     "mode": "markdown"
    },
    "title": "What the numbers mean",
@@ -404,7 +404,7 @@
      "type": "grafana-postgresql-datasource",
      "uid": "monitoring-pg"
     },
-    "definition": "SELECT g FROM (SELECT in_gateway AS g FROM calls WHERE in_gateway <> '' AND is_bid AND $__timeFilter(start_at) UNION SELECT out_gateway FROM calls WHERE out_gateway <> '' AND is_seizure AND $__timeFilter(start_at)) t WHERE g NOT LIKE 'profile:%' ORDER BY 1",
+    "definition": "SELECT g FROM (SELECT in_gateway AS g FROM calls WHERE in_gateway <> '' AND is_bid AND start_at > now() - interval '90 days' UNION SELECT out_gateway FROM calls WHERE out_gateway <> '' AND is_seizure AND start_at > now() - interval '90 days') t WHERE g NOT LIKE 'profile:%' ORDER BY 1",
     "includeAll": false,
     "label": "Gateway / trunk",
     "multi": false,
@@ -413,10 +413,10 @@
      "editorMode": "code",
      "format": "table",
      "rawQuery": true,
-     "rawSql": "SELECT g FROM (SELECT in_gateway AS g FROM calls WHERE in_gateway <> '' AND is_bid AND $__timeFilter(start_at) UNION SELECT out_gateway FROM calls WHERE out_gateway <> '' AND is_seizure AND $__timeFilter(start_at)) t WHERE g NOT LIKE 'profile:%' ORDER BY 1",
+     "rawSql": "SELECT g FROM (SELECT in_gateway AS g FROM calls WHERE in_gateway <> '' AND is_bid AND start_at > now() - interval '90 days' UNION SELECT out_gateway FROM calls WHERE out_gateway <> '' AND is_seizure AND start_at > now() - interval '90 days') t WHERE g NOT LIKE 'profile:%' ORDER BY 1",
      "refId": "gateway-var"
     },
-    "refresh": 2,
+    "refresh": 1,
     "sort": 1,
     "type": "query"
    },
