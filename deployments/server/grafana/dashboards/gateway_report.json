@@ -404,11 +404,18 @@
      "type": "grafana-postgresql-datasource",
      "uid": "monitoring-pg"
     },
+    "definition": "SELECT g FROM (SELECT in_gateway AS g FROM calls WHERE in_gateway <> '' AND is_bid AND $__timeFilter(start_at) UNION SELECT out_gateway FROM calls WHERE out_gateway <> '' AND is_seizure AND $__timeFilter(start_at)) t WHERE g NOT LIKE 'profile:%' ORDER BY 1",
     "includeAll": false,
     "label": "Gateway / trunk",
     "multi": false,
     "name": "gateway",
-    "query": "SELECT g FROM (SELECT in_gateway AS g FROM calls WHERE in_gateway <> '' AND is_bid AND $__timeFilter(start_at) UNION SELECT out_gateway FROM calls WHERE out_gateway <> '' AND is_seizure AND $__timeFilter(start_at)) t WHERE g NOT LIKE 'profile:%' ORDER BY 1",
+    "query": {
+     "editorMode": "code",
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "SELECT g FROM (SELECT in_gateway AS g FROM calls WHERE in_gateway <> '' AND is_bid AND $__timeFilter(start_at) UNION SELECT out_gateway FROM calls WHERE out_gateway <> '' AND is_seizure AND $__timeFilter(start_at)) t WHERE g NOT LIKE 'profile:%' ORDER BY 1",
+     "refId": "gateway-var"
+    },
     "refresh": 2,
     "sort": 1,
     "type": "query"
