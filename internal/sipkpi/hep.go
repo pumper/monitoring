@@ -27,6 +27,7 @@ const (
 	chunkCaptureID = 12
 	chunkPayload   = 15
 	chunkNodeName  = 19
+	chunkCorrID    = 17
 )
 
 // Packet is a decoded HEP3 packet.
@@ -38,6 +39,7 @@ type Packet struct {
 	NodeName  string
 	CaptureID uint32
 	Payload   []byte
+	CorrID    string // heplify correlation id: the SIP Call-ID for RTCP
 }
 
 var errNotHEP3 = errors.New("not a HEP3 packet")
@@ -108,6 +110,10 @@ func DecodeHEP3(b []byte) (*Packet, int, error) {
 			if len(v) <= 64 {
 				p.NodeName = string(v)
 			}
+		case chunkCorrID:
+			if len(v) <= 256 {
+				p.CorrID = string(v)
+			}
 		case chunkPayload:
 			p.Payload = v
 		}
@@ -160,6 +166,9 @@ func EncodeHEP3(p *Packet) []byte {
 	chunk(chunkCaptureID, u32(p.CaptureID))
 	if p.NodeName != "" {
 		chunk(chunkNodeName, []byte(p.NodeName))
+	}
+	if p.CorrID != "" {
+		chunk(chunkCorrID, []byte(p.CorrID))
 	}
 	chunk(chunkPayload, p.Payload)
 	out := append([]byte("HEP3"), u16(uint16(6+len(body)))...)

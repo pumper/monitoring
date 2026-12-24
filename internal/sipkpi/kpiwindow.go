@@ -50,8 +50,16 @@ func (c *Collector) FlushKPI() KPIWindow {
 // rtcpPacket is the subset of heplify's RTCP JSON that is used. Only
 // counters are read; SSRCs and addresses are not stored.
 type rtcpPacket struct {
-	Type         int `json:"type"`
+	Type   int    `json:"type"`
+	SSRC   uint32 `json:"ssrc"`
+	Sender struct {
+		NTPSec  uint32 `json:"ntp_timestamp_sec"`
+		NTPFrac uint32 `json:"ntp_timestamp_usec"` // heplify's name; it is the NTP fraction word
+	} `json:"sender_information"`
 	ReportBlocks []struct {
+		SourceSSRC   uint32 `json:"source_ssrc"`
+		LSR          uint32 `json:"lsr"`
+		DLSR         uint32 `json:"dlsr"`
 		FractionLost uint8  `json:"fraction_lost"`
 		Jitter       uint32 `json:"ia_jitter"`
 	} `json:"report_blocks"`
@@ -67,6 +75,7 @@ func (c *Collector) ingestRTCP(p *Packet) {
 	c.m.rtcp.WithLabelValues("report").Add(float64(len(r.ReportBlocks)))
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.observeRTT(p, &r)
 	for _, b := range r.ReportBlocks {
 		loss := float64(b.FractionLost) / 256 // RFC 3550 6.4.1: fixed point with the binary point at the left edge
 		c.kpi.RTCPReports++

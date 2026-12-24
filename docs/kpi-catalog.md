@@ -315,3 +315,10 @@ sampled from Prometheus.
 - **Export**: the *Export (all data)* table has every figure above in one row per
   bucket. Panel menu > Inspect > Data > tick *Download for Excel* > Download
   CSV gives a single file that opens in Excel. Grafana OSS cannot write `.xlsx`.
+- **By side**: jitter and round-trip time are shown for the *trunk side* (the
+  selected gateway's leg) and the *other side*. Round-trip time comes from RTCP
+  (`rtcp_rtt`, written by sip-kpi, joined to legs by SIP Call-ID): FreeSWITCH's
+  sender report leaving, to the far end's echo arriving, minus the far end's
+  hold time. It is empty when the far end does not echo sender reports, and only
+  exists for calls made after this was deployed. Delay and jitter added inside
+  FreeSWITCH are not measured.

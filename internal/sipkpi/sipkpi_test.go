@@ -319,3 +319,31 @@ func TestKeepaliveRetransmissionsStayOutOfWindowTotals(t *testing.T) {
 		t.Fatalf("Prometheus must still count OPTIONS retransmissions: %v", got)
 	}
 }
+
+func TestRTTFromRTCPEcho(t *testing.T) {
+	c, _ := newTestCollector()
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	rt := func(src, dst netip.AddrPort, at time.Duration, body string) {
+		p := pkt(src, dst, t0.Add(at), []byte(body))
+		p.ProtoType, p.CorrID = 5, "call-1"
+		dec, _, err := DecodeHEP3(EncodeHEP3(p))
+		if err != nil || dec.CorrID != "call-1" {
+			t.Fatalf("correlation id round trip: %v %+v", err, dec)
+		}
+		c.Ingest(dec)
+	}
+	// FreeSWITCH SR, NTP 0x0001_0002 . 0x0003_0000 -> LSR 0x00020003.
+	rt(pbxAddr, carrierAddr, 0, `{"type":200,"ssrc":7,"sender_information":{"ntp_timestamp_sec":65538,"ntp_timestamp_usec":196608}}`)
+	// Far end echoes it 2.040 s later after holding it 2 s (131072/65536): RTT 40 ms.
+	rt(carrierAddr, pbxAddr, 2040*time.Millisecond, `{"type":201,"ssrc":9,"report_blocks":[{"source_ssrc":7,"lsr":131075,"dlsr":131072}]}`)
+	// Unknown LSR and impossible (negative) RTT give no sample.
+	rt(carrierAddr, pbxAddr, 3*time.Second, `{"type":201,"ssrc":9,"report_blocks":[{"source_ssrc":7,"lsr":5,"dlsr":1}]}`)
+	rt(carrierAddr, pbxAddr, time.Second, `{"type":201,"ssrc":9,"report_blocks":[{"source_ssrc":7,"lsr":131075,"dlsr":131072}]}`)
+	a := c.FlushRTT(t0.Add(4 * time.Second))["call-1"]
+	if a == nil || a.N != 1 || a.SumMs < 39.9 || a.SumMs > 40.1 {
+		t.Fatalf("rtt %+v", a)
+	}
+	if len(c.FlushRTT(t0.Add(5*time.Minute))) != 0 || len(c.sr) != 0 {
+		t.Fatal("flush must reset samples and expire sender reports")
+	}
+}

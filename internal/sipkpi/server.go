@@ -240,6 +240,9 @@ func (w *TopNWriter) Write(ctx context.Context, now time.Time) error {
 	if err := WriteKPIWindow(ctx, w.Pool, w.Node, start, w.C.cfg.Window, w.C.FlushKPI()); err != nil {
 		return err
 	}
+	if err := WriteRTT(ctx, w.Pool, w.Node, start, w.C.FlushRTT(now)); err != nil {
+		return err
+	}
 	if len(es) == 0 || w.Pool == nil {
 		return nil
 	}

@@ -315,7 +315,7 @@ func TestDashboardSQLExecutes(t *testing.T) {
 	}
 	benign := map[string]string{"node": "pbx-1", "traffic": "production", "category": ".*", "call_id": "c1", "run": runID,
 		"gateway": "", "result": "", "cause": "", "number": "", "sip_call_id": "", "min_duration_s": "0",
-		"homer_url": "https://homer.example", "homer_retention": "72 hours"}
+		"homer_url": "https://homer.example", "homer_retention": "72 hours", "bucket": "5 minutes"}
 	hostile := map[string]string{}
 	for k, v := range benign {
 		hostile[k] = v

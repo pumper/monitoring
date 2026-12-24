@@ -90,7 +90,9 @@ type Collector struct {
 	m         *metrics
 	now       func() time.Time
 	window    *windowAgg
-	kpi       KPIWindow // totals for sip_kpi_windows (see kpiwindow.go)
+	kpi       KPIWindow           // totals for sip_kpi_windows (see kpiwindow.go)
+	sr        map[srKey]time.Time // FreeSWITCH sender reports awaiting their echo (rtt.go)
+	rtt       map[string]*RTTAgg  // per SIP Call-ID, current window
 }
 
 type txOrder struct {
@@ -107,6 +109,7 @@ type srcStat struct {
 func New(cfg Config, reg prometheus.Registerer) *Collector {
 	cfg.defaults()
 	c := &Collector{cfg: cfg, txs: map[txKey]*tx{}, invite2xx: map[string]time.Time{}, srcs: map[netip.Addr]*srcStat{},
+		sr: map[srKey]time.Time{}, rtt: map[string]*RTTAgg{},
 		known: map[netip.Addr]time.Time{}, disc: map[string]bool{}, m: newMetrics(reg), now: time.Now, window: newWindow()}
 	for _, d := range cfg.DiscardMethods {
 		c.disc[d] = true

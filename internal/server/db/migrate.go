@@ -221,6 +221,7 @@ func DeleteExpiredRows(ctx context.Context, pool *pgxpool.Pool, now time.Time, r
 		{`DELETE FROM kpi_slots WHERE slot_len = 86400 AND slot_start < $1`, now.Add(-r.SlotsDay)},
 		{`DELETE FROM sip_sources WHERE window_start < $1`, now.Add(-r.SipSources)},
 		{`DELETE FROM sip_kpi_windows WHERE window_start < $1`, now.Add(-r.Samples)},
+		{`DELETE FROM rtcp_rtt WHERE window_start < $1`, now.Add(-r.Legs)},
 		{`DELETE FROM node_samples WHERE at < $1`, now.Add(-r.Samples)},
 		{`DELETE FROM agent_status WHERE reported_at < $1`, now.Add(-r.Samples)},
 		{`DELETE FROM gateway_state_changes WHERE at < $1`, now.Add(-r.Legs)},
