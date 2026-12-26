@@ -40,7 +40,7 @@
    },
    "id": 1,
    "options": {
-    "content": "**Attempts** = INVITEs received from the trunk (bids) plus INVITEs sent on it (seizures). **INVITEs sent** are the PBX's outbound INVITEs on the trunk; **2xx-6xx** are their final SIP responses (a call with no final response is *no final*). **MOS and loss** describe the audio received *from the trunk*; jitter and round-trip time are split into *trunk side* and *other side* (E-model per call, bypassed calls and codecs without parameters are left out). **Delay** is SIP signalling delay (PDD, SRD, D_create), in ms. One-way media delay is not measured. The gateway list shows trunks with calls in the last 90 days, whatever the time range; a range with no calls for the chosen trunk shows no data. A bucket with no calls has no row, and a metric with no data stays empty, never 0. **Export:** panel *Export (all data)* menu > Inspect > Data > tick *Download for Excel* > Download CSV (one file, opens in Excel).",
+    "content": "**Attempts** = INVITEs received from the trunk (bids) plus INVITEs sent on it (seizures). **INVITEs sent** are the PBX's outbound INVITEs on the trunk; **2xx-6xx** are their final SIP responses (a call with no final response is *no final*). **NER** is outbound INVITEs the network effectively delivered (answered, busy, no answer, refusal), **ASR** is the answered share. **AHT** is outgoing INVITE to hangup, **ACT** answer to hangup. **MOS and loss** describe the audio received *from the trunk*; jitter and round-trip time are split into *trunk side* and *other side* (E-model per call, bypassed calls and codecs without parameters are left out). **Delay** is SIP signalling delay (PDD, SRD, D_create), in ms. One-way media delay is not measured. The gateway list shows trunks with calls in the last 90 days, whatever the time range; a range with no calls for the chosen trunk shows no data. A bucket with no calls has no row, and a metric with no data stays empty, never 0. **Export:** panel *Export (all data)* menu > Inspect > Data > tick *Download for Excel* > Download CSV (one file, opens in Excel).",
     "mode": "markdown"
    },
    "title": "What the numbers mean",
@@ -89,7 +89,7 @@
      "editorMode": "code",
      "format": "time_series",
      "rawQuery": true,
-     "rawSql": "WITH g AS (\n  SELECT date_bin(${bucket:sqlstring}::interval, start_at, timestamptz '2000-01-01') AS time,\n    (is_seizure AND out_gateway = ${gateway:sqlstring}) AS is_out,\n    (is_bid AND in_gateway = ${gateway:sqlstring}) AS is_in,\n    answered, final_sip_code AS code, pdd_ms, srd_ms, d_create_ms, answer_delay_ms,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'b' ELSE media->'a' END AS m,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'a' ELSE media->'b' END AS o,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN b_leg_id ELSE a_leg_id END AS trunk_leg,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN a_leg_id ELSE b_leg_id END AS other_leg\n  FROM calls\n  WHERE $__timeFilter(start_at) AND traffic_class = ${traffic:sqlstring}\n    AND ((is_bid AND in_gateway = ${gateway:sqlstring}) OR (is_seizure AND out_gateway = ${gateway:sqlstring}))\n), x AS (\n  SELECT *, CASE WHEN m IS NOT NULL AND COALESCE((m->>'rated')::boolean, true) THEN (m->>'mos')::float8 END AS mos,\n    CASE WHEN m IS NOT NULL THEN (m->>'jitter_rms_ms')::float8 END AS jitter,\n    CASE WHEN m IS NOT NULL THEN (m->>'loss_pct')::float8 END AS loss,\n    (o->>'jitter_rms_ms')::float8 AS other_jitter,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.trunk_leg) AS rtt,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.other_leg) AS other_rtt\n  FROM g\n)\nSELECT time, round((avg(mos))::numeric, 2) AS \"MOS avg\", round((percentile_cont(0.05) WITHIN GROUP (ORDER BY mos))::numeric, 2) AS \"MOS P05\", round((min(mos))::numeric, 2) AS \"MOS min\" FROM x GROUP BY time ORDER BY time",
+     "rawSql": "WITH g AS (\n  SELECT date_bin(${bucket:sqlstring}::interval, start_at, timestamptz '2000-01-01') AS time,\n    (is_seizure AND out_gateway = ${gateway:sqlstring}) AS is_out,\n    (is_bid AND in_gateway = ${gateway:sqlstring}) AS is_in,\n    answered, final_sip_code AS code, pdd_ms, srd_ms, d_create_ms, answer_delay_ms, aht_ms, act_ms,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'b' ELSE media->'a' END AS m,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'a' ELSE media->'b' END AS o,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN b_leg_id ELSE a_leg_id END AS trunk_leg,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN a_leg_id ELSE b_leg_id END AS other_leg\n  FROM calls\n  WHERE $__timeFilter(start_at) AND traffic_class = ${traffic:sqlstring}\n    AND ((is_bid AND in_gateway = ${gateway:sqlstring}) OR (is_seizure AND out_gateway = ${gateway:sqlstring}))\n), x AS (\n  SELECT *, CASE WHEN m IS NOT NULL AND COALESCE((m->>'rated')::boolean, true) THEN (m->>'mos')::float8 END AS mos,\n    CASE WHEN m IS NOT NULL THEN (m->>'jitter_rms_ms')::float8 END AS jitter,\n    CASE WHEN m IS NOT NULL THEN (m->>'loss_pct')::float8 END AS loss,\n    (o->>'jitter_rms_ms')::float8 AS other_jitter,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.trunk_leg) AS rtt,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.other_leg) AS other_rtt\n  FROM g\n)\nSELECT time, round((avg(mos))::numeric, 2) AS \"MOS avg\", round((percentile_cont(0.05) WITHIN GROUP (ORDER BY mos))::numeric, 2) AS \"MOS P05\", round((min(mos))::numeric, 2) AS \"MOS min\" FROM x GROUP BY time ORDER BY time",
      "refId": "A"
     }
    ],
@@ -139,7 +139,7 @@
      "editorMode": "code",
      "format": "time_series",
      "rawQuery": true,
-     "rawSql": "WITH g AS (\n  SELECT date_bin(${bucket:sqlstring}::interval, start_at, timestamptz '2000-01-01') AS time,\n    (is_seizure AND out_gateway = ${gateway:sqlstring}) AS is_out,\n    (is_bid AND in_gateway = ${gateway:sqlstring}) AS is_in,\n    answered, final_sip_code AS code, pdd_ms, srd_ms, d_create_ms, answer_delay_ms,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'b' ELSE media->'a' END AS m,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'a' ELSE media->'b' END AS o,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN b_leg_id ELSE a_leg_id END AS trunk_leg,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN a_leg_id ELSE b_leg_id END AS other_leg\n  FROM calls\n  WHERE $__timeFilter(start_at) AND traffic_class = ${traffic:sqlstring}\n    AND ((is_bid AND in_gateway = ${gateway:sqlstring}) OR (is_seizure AND out_gateway = ${gateway:sqlstring}))\n), x AS (\n  SELECT *, CASE WHEN m IS NOT NULL AND COALESCE((m->>'rated')::boolean, true) THEN (m->>'mos')::float8 END AS mos,\n    CASE WHEN m IS NOT NULL THEN (m->>'jitter_rms_ms')::float8 END AS jitter,\n    CASE WHEN m IS NOT NULL THEN (m->>'loss_pct')::float8 END AS loss,\n    (o->>'jitter_rms_ms')::float8 AS other_jitter,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.trunk_leg) AS rtt,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.other_leg) AS other_rtt\n  FROM g\n)\nSELECT time, round((avg(jitter))::numeric, 2) AS \"trunk side avg\", round((percentile_cont(0.95) WITHIN GROUP (ORDER BY jitter))::numeric, 2) AS \"trunk side P95\", round((avg(other_jitter))::numeric, 2) AS \"other side avg\", round((percentile_cont(0.95) WITHIN GROUP (ORDER BY other_jitter))::numeric, 2) AS \"other side P95\" FROM x GROUP BY time ORDER BY time",
+     "rawSql": "WITH g AS (\n  SELECT date_bin(${bucket:sqlstring}::interval, start_at, timestamptz '2000-01-01') AS time,\n    (is_seizure AND out_gateway = ${gateway:sqlstring}) AS is_out,\n    (is_bid AND in_gateway = ${gateway:sqlstring}) AS is_in,\n    answered, final_sip_code AS code, pdd_ms, srd_ms, d_create_ms, answer_delay_ms, aht_ms, act_ms,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'b' ELSE media->'a' END AS m,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'a' ELSE media->'b' END AS o,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN b_leg_id ELSE a_leg_id END AS trunk_leg,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN a_leg_id ELSE b_leg_id END AS other_leg\n  FROM calls\n  WHERE $__timeFilter(start_at) AND traffic_class = ${traffic:sqlstring}\n    AND ((is_bid AND in_gateway = ${gateway:sqlstring}) OR (is_seizure AND out_gateway = ${gateway:sqlstring}))\n), x AS (\n  SELECT *, CASE WHEN m IS NOT NULL AND COALESCE((m->>'rated')::boolean, true) THEN (m->>'mos')::float8 END AS mos,\n    CASE WHEN m IS NOT NULL THEN (m->>'jitter_rms_ms')::float8 END AS jitter,\n    CASE WHEN m IS NOT NULL THEN (m->>'loss_pct')::float8 END AS loss,\n    (o->>'jitter_rms_ms')::float8 AS other_jitter,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.trunk_leg) AS rtt,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.other_leg) AS other_rtt\n  FROM g\n)\nSELECT time, round((avg(jitter))::numeric, 2) AS \"trunk side avg\", round((percentile_cont(0.95) WITHIN GROUP (ORDER BY jitter))::numeric, 2) AS \"trunk side P95\", round((avg(other_jitter))::numeric, 2) AS \"other side avg\", round((percentile_cont(0.95) WITHIN GROUP (ORDER BY other_jitter))::numeric, 2) AS \"other side P95\" FROM x GROUP BY time ORDER BY time",
      "refId": "A"
     }
    ],
@@ -189,7 +189,7 @@
      "editorMode": "code",
      "format": "time_series",
      "rawQuery": true,
-     "rawSql": "WITH g AS (\n  SELECT date_bin(${bucket:sqlstring}::interval, start_at, timestamptz '2000-01-01') AS time,\n    (is_seizure AND out_gateway = ${gateway:sqlstring}) AS is_out,\n    (is_bid AND in_gateway = ${gateway:sqlstring}) AS is_in,\n    answered, final_sip_code AS code, pdd_ms, srd_ms, d_create_ms, answer_delay_ms,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'b' ELSE media->'a' END AS m,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'a' ELSE media->'b' END AS o,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN b_leg_id ELSE a_leg_id END AS trunk_leg,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN a_leg_id ELSE b_leg_id END AS other_leg\n  FROM calls\n  WHERE $__timeFilter(start_at) AND traffic_class = ${traffic:sqlstring}\n    AND ((is_bid AND in_gateway = ${gateway:sqlstring}) OR (is_seizure AND out_gateway = ${gateway:sqlstring}))\n), x AS (\n  SELECT *, CASE WHEN m IS NOT NULL AND COALESCE((m->>'rated')::boolean, true) THEN (m->>'mos')::float8 END AS mos,\n    CASE WHEN m IS NOT NULL THEN (m->>'jitter_rms_ms')::float8 END AS jitter,\n    CASE WHEN m IS NOT NULL THEN (m->>'loss_pct')::float8 END AS loss,\n    (o->>'jitter_rms_ms')::float8 AS other_jitter,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.trunk_leg) AS rtt,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.other_leg) AS other_rtt\n  FROM g\n)\nSELECT time, round((avg(loss))::numeric, 2) AS \"loss avg\", round((max(loss))::numeric, 2) AS \"loss max\" FROM x GROUP BY time ORDER BY time",
+     "rawSql": "WITH g AS (\n  SELECT date_bin(${bucket:sqlstring}::interval, start_at, timestamptz '2000-01-01') AS time,\n    (is_seizure AND out_gateway = ${gateway:sqlstring}) AS is_out,\n    (is_bid AND in_gateway = ${gateway:sqlstring}) AS is_in,\n    answered, final_sip_code AS code, pdd_ms, srd_ms, d_create_ms, answer_delay_ms, aht_ms, act_ms,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'b' ELSE media->'a' END AS m,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'a' ELSE media->'b' END AS o,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN b_leg_id ELSE a_leg_id END AS trunk_leg,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN a_leg_id ELSE b_leg_id END AS other_leg\n  FROM calls\n  WHERE $__timeFilter(start_at) AND traffic_class = ${traffic:sqlstring}\n    AND ((is_bid AND in_gateway = ${gateway:sqlstring}) OR (is_seizure AND out_gateway = ${gateway:sqlstring}))\n), x AS (\n  SELECT *, CASE WHEN m IS NOT NULL AND COALESCE((m->>'rated')::boolean, true) THEN (m->>'mos')::float8 END AS mos,\n    CASE WHEN m IS NOT NULL THEN (m->>'jitter_rms_ms')::float8 END AS jitter,\n    CASE WHEN m IS NOT NULL THEN (m->>'loss_pct')::float8 END AS loss,\n    (o->>'jitter_rms_ms')::float8 AS other_jitter,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.trunk_leg) AS rtt,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.other_leg) AS other_rtt\n  FROM g\n)\nSELECT time, round((avg(loss))::numeric, 2) AS \"loss avg\", round((max(loss))::numeric, 2) AS \"loss max\" FROM x GROUP BY time ORDER BY time",
      "refId": "A"
     }
    ],
@@ -239,7 +239,7 @@
      "editorMode": "code",
      "format": "time_series",
      "rawQuery": true,
-     "rawSql": "WITH g AS (\n  SELECT date_bin(${bucket:sqlstring}::interval, start_at, timestamptz '2000-01-01') AS time,\n    (is_seizure AND out_gateway = ${gateway:sqlstring}) AS is_out,\n    (is_bid AND in_gateway = ${gateway:sqlstring}) AS is_in,\n    answered, final_sip_code AS code, pdd_ms, srd_ms, d_create_ms, answer_delay_ms,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'b' ELSE media->'a' END AS m,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'a' ELSE media->'b' END AS o,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN b_leg_id ELSE a_leg_id END AS trunk_leg,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN a_leg_id ELSE b_leg_id END AS other_leg\n  FROM calls\n  WHERE $__timeFilter(start_at) AND traffic_class = ${traffic:sqlstring}\n    AND ((is_bid AND in_gateway = ${gateway:sqlstring}) OR (is_seizure AND out_gateway = ${gateway:sqlstring}))\n), x AS (\n  SELECT *, CASE WHEN m IS NOT NULL AND COALESCE((m->>'rated')::boolean, true) THEN (m->>'mos')::float8 END AS mos,\n    CASE WHEN m IS NOT NULL THEN (m->>'jitter_rms_ms')::float8 END AS jitter,\n    CASE WHEN m IS NOT NULL THEN (m->>'loss_pct')::float8 END AS loss,\n    (o->>'jitter_rms_ms')::float8 AS other_jitter,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.trunk_leg) AS rtt,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.other_leg) AS other_rtt\n  FROM g\n)\nSELECT time, round((avg(pdd_ms) FILTER (WHERE is_out))::numeric, 2) AS \"PDD avg\", round((percentile_cont(0.95) WITHIN GROUP (ORDER BY pdd_ms) FILTER (WHERE is_out))::numeric, 2) AS \"PDD P95\", round((avg(srd_ms) FILTER (WHERE is_out))::numeric, 2) AS \"SRD avg\", round((percentile_cont(0.95) WITHIN GROUP (ORDER BY srd_ms) FILTER (WHERE is_out))::numeric, 2) AS \"SRD P95\", round((avg(d_create_ms) FILTER (WHERE is_out))::numeric, 2) AS \"D_create avg\" FROM x GROUP BY time ORDER BY time",
+     "rawSql": "WITH g AS (\n  SELECT date_bin(${bucket:sqlstring}::interval, start_at, timestamptz '2000-01-01') AS time,\n    (is_seizure AND out_gateway = ${gateway:sqlstring}) AS is_out,\n    (is_bid AND in_gateway = ${gateway:sqlstring}) AS is_in,\n    answered, final_sip_code AS code, pdd_ms, srd_ms, d_create_ms, answer_delay_ms, aht_ms, act_ms,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'b' ELSE media->'a' END AS m,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'a' ELSE media->'b' END AS o,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN b_leg_id ELSE a_leg_id END AS trunk_leg,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN a_leg_id ELSE b_leg_id END AS other_leg\n  FROM calls\n  WHERE $__timeFilter(start_at) AND traffic_class = ${traffic:sqlstring}\n    AND ((is_bid AND in_gateway = ${gateway:sqlstring}) OR (is_seizure AND out_gateway = ${gateway:sqlstring}))\n), x AS (\n  SELECT *, CASE WHEN m IS NOT NULL AND COALESCE((m->>'rated')::boolean, true) THEN (m->>'mos')::float8 END AS mos,\n    CASE WHEN m IS NOT NULL THEN (m->>'jitter_rms_ms')::float8 END AS jitter,\n    CASE WHEN m IS NOT NULL THEN (m->>'loss_pct')::float8 END AS loss,\n    (o->>'jitter_rms_ms')::float8 AS other_jitter,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.trunk_leg) AS rtt,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.other_leg) AS other_rtt\n  FROM g\n)\nSELECT time, round((avg(pdd_ms) FILTER (WHERE is_out))::numeric, 2) AS \"PDD avg\", round((percentile_cont(0.95) WITHIN GROUP (ORDER BY pdd_ms) FILTER (WHERE is_out))::numeric, 2) AS \"PDD P95\", round((avg(srd_ms) FILTER (WHERE is_out))::numeric, 2) AS \"SRD avg\", round((percentile_cont(0.95) WITHIN GROUP (ORDER BY srd_ms) FILTER (WHERE is_out))::numeric, 2) AS \"SRD P95\", round((avg(d_create_ms) FILTER (WHERE is_out))::numeric, 2) AS \"D_create avg\" FROM x GROUP BY time ORDER BY time",
      "refId": "A"
     }
    ],
@@ -251,7 +251,7 @@
     "type": "grafana-postgresql-datasource",
     "uid": "monitoring-pg"
    },
-   "description": "",
+   "description": "NER: outbound INVITEs the network effectively delivered (final 200, 480, 484, 485, 486, 600, 603, 604, 403, 404, 410, 408). ASR: answered share. Empty when no outbound INVITE in the bucket.",
    "fieldConfig": {
     "defaults": {
      "custom": {
@@ -259,7 +259,7 @@
       "lineWidth": 1
      },
      "noValue": "not available",
-     "unit": "short"
+     "unit": "percent"
     },
     "overrides": []
    },
@@ -289,11 +289,11 @@
      "editorMode": "code",
      "format": "time_series",
      "rawQuery": true,
-     "rawSql": "WITH g AS (\n  SELECT date_bin(${bucket:sqlstring}::interval, start_at, timestamptz '2000-01-01') AS time,\n    (is_seizure AND out_gateway = ${gateway:sqlstring}) AS is_out,\n    (is_bid AND in_gateway = ${gateway:sqlstring}) AS is_in,\n    answered, final_sip_code AS code, pdd_ms, srd_ms, d_create_ms, answer_delay_ms,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'b' ELSE media->'a' END AS m,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'a' ELSE media->'b' END AS o,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN b_leg_id ELSE a_leg_id END AS trunk_leg,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN a_leg_id ELSE b_leg_id END AS other_leg\n  FROM calls\n  WHERE $__timeFilter(start_at) AND traffic_class = ${traffic:sqlstring}\n    AND ((is_bid AND in_gateway = ${gateway:sqlstring}) OR (is_seizure AND out_gateway = ${gateway:sqlstring}))\n), x AS (\n  SELECT *, CASE WHEN m IS NOT NULL AND COALESCE((m->>'rated')::boolean, true) THEN (m->>'mos')::float8 END AS mos,\n    CASE WHEN m IS NOT NULL THEN (m->>'jitter_rms_ms')::float8 END AS jitter,\n    CASE WHEN m IS NOT NULL THEN (m->>'loss_pct')::float8 END AS loss,\n    (o->>'jitter_rms_ms')::float8 AS other_jitter,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.trunk_leg) AS rtt,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.other_leg) AS other_rtt\n  FROM g\n)\nSELECT time, count(*) AS \"attempts\", count(*) FILTER (WHERE is_out) AS \"INVITEs sent\", count(*) FILTER (WHERE is_in) AS \"INVITEs received\", count(*) FILTER (WHERE answered) AS \"answered\" FROM x GROUP BY time ORDER BY time",
+     "rawSql": "WITH g AS (\n  SELECT date_bin(${bucket:sqlstring}::interval, start_at, timestamptz '2000-01-01') AS time,\n    (is_seizure AND out_gateway = ${gateway:sqlstring}) AS is_out,\n    (is_bid AND in_gateway = ${gateway:sqlstring}) AS is_in,\n    answered, final_sip_code AS code, pdd_ms, srd_ms, d_create_ms, answer_delay_ms, aht_ms, act_ms,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'b' ELSE media->'a' END AS m,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'a' ELSE media->'b' END AS o,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN b_leg_id ELSE a_leg_id END AS trunk_leg,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN a_leg_id ELSE b_leg_id END AS other_leg\n  FROM calls\n  WHERE $__timeFilter(start_at) AND traffic_class = ${traffic:sqlstring}\n    AND ((is_bid AND in_gateway = ${gateway:sqlstring}) OR (is_seizure AND out_gateway = ${gateway:sqlstring}))\n), x AS (\n  SELECT *, CASE WHEN m IS NOT NULL AND COALESCE((m->>'rated')::boolean, true) THEN (m->>'mos')::float8 END AS mos,\n    CASE WHEN m IS NOT NULL THEN (m->>'jitter_rms_ms')::float8 END AS jitter,\n    CASE WHEN m IS NOT NULL THEN (m->>'loss_pct')::float8 END AS loss,\n    (o->>'jitter_rms_ms')::float8 AS other_jitter,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.trunk_leg) AS rtt,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.other_leg) AS other_rtt\n  FROM g\n)\nSELECT time, round(100.0 * count(*) FILTER (WHERE is_out AND code IN (200,403,404,408,410,480,484,485,486,600,603,604)) / nullif(count(*) FILTER (WHERE is_out), 0), 1) AS \"NER %\", round(100.0 * count(*) FILTER (WHERE is_out AND answered) / nullif(count(*) FILTER (WHERE is_out), 0), 1) AS \"ASR %\", count(*) FILTER (WHERE is_out AND code IN (200,403,404,408,410,480,484,485,486,600,603,604)) AS \"NER calls\", count(*) FILTER (WHERE is_out) AS \"out INVITEs\" FROM x GROUP BY time ORDER BY time",
      "refId": "A"
     }
    ],
-   "title": "Attempts and INVITEs",
+   "title": "NER / ASR (outbound INVITEs)",
    "type": "timeseries"
   },
   {
@@ -301,7 +301,7 @@
     "type": "grafana-postgresql-datasource",
     "uid": "monitoring-pg"
    },
-   "description": "Final SIP code of the decisive outbound INVITE, by class.",
+   "description": "AHT: outgoing INVITE to hangup, all calls with a B-leg. ACT: answer to hangup, answered calls.",
    "fieldConfig": {
     "defaults": {
      "custom": {
@@ -309,7 +309,7 @@
       "lineWidth": 1
      },
      "noValue": "not available",
-     "unit": "short"
+     "unit": "ms"
     },
     "overrides": []
    },
@@ -339,7 +339,107 @@
      "editorMode": "code",
      "format": "time_series",
      "rawQuery": true,
-     "rawSql": "WITH g AS (\n  SELECT date_bin(${bucket:sqlstring}::interval, start_at, timestamptz '2000-01-01') AS time,\n    (is_seizure AND out_gateway = ${gateway:sqlstring}) AS is_out,\n    (is_bid AND in_gateway = ${gateway:sqlstring}) AS is_in,\n    answered, final_sip_code AS code, pdd_ms, srd_ms, d_create_ms, answer_delay_ms,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'b' ELSE media->'a' END AS m,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'a' ELSE media->'b' END AS o,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN b_leg_id ELSE a_leg_id END AS trunk_leg,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN a_leg_id ELSE b_leg_id END AS other_leg\n  FROM calls\n  WHERE $__timeFilter(start_at) AND traffic_class = ${traffic:sqlstring}\n    AND ((is_bid AND in_gateway = ${gateway:sqlstring}) OR (is_seizure AND out_gateway = ${gateway:sqlstring}))\n), x AS (\n  SELECT *, CASE WHEN m IS NOT NULL AND COALESCE((m->>'rated')::boolean, true) THEN (m->>'mos')::float8 END AS mos,\n    CASE WHEN m IS NOT NULL THEN (m->>'jitter_rms_ms')::float8 END AS jitter,\n    CASE WHEN m IS NOT NULL THEN (m->>'loss_pct')::float8 END AS loss,\n    (o->>'jitter_rms_ms')::float8 AS other_jitter,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.trunk_leg) AS rtt,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.other_leg) AS other_rtt\n  FROM g\n)\nSELECT time, count(*) FILTER (WHERE is_out AND code BETWEEN 200 AND 299) AS \"2xx\", count(*) FILTER (WHERE is_out AND code BETWEEN 300 AND 399) AS \"3xx\", count(*) FILTER (WHERE is_out AND code BETWEEN 400 AND 499) AS \"4xx\", count(*) FILTER (WHERE is_out AND code BETWEEN 500 AND 599) AS \"5xx\", count(*) FILTER (WHERE is_out AND code BETWEEN 600 AND 699) AS \"6xx\", count(*) FILTER (WHERE is_out AND code IS NULL) AS \"no final\" FROM x GROUP BY time ORDER BY time",
+     "rawSql": "WITH g AS (\n  SELECT date_bin(${bucket:sqlstring}::interval, start_at, timestamptz '2000-01-01') AS time,\n    (is_seizure AND out_gateway = ${gateway:sqlstring}) AS is_out,\n    (is_bid AND in_gateway = ${gateway:sqlstring}) AS is_in,\n    answered, final_sip_code AS code, pdd_ms, srd_ms, d_create_ms, answer_delay_ms, aht_ms, act_ms,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'b' ELSE media->'a' END AS m,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'a' ELSE media->'b' END AS o,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN b_leg_id ELSE a_leg_id END AS trunk_leg,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN a_leg_id ELSE b_leg_id END AS other_leg\n  FROM calls\n  WHERE $__timeFilter(start_at) AND traffic_class = ${traffic:sqlstring}\n    AND ((is_bid AND in_gateway = ${gateway:sqlstring}) OR (is_seizure AND out_gateway = ${gateway:sqlstring}))\n), x AS (\n  SELECT *, CASE WHEN m IS NOT NULL AND COALESCE((m->>'rated')::boolean, true) THEN (m->>'mos')::float8 END AS mos,\n    CASE WHEN m IS NOT NULL THEN (m->>'jitter_rms_ms')::float8 END AS jitter,\n    CASE WHEN m IS NOT NULL THEN (m->>'loss_pct')::float8 END AS loss,\n    (o->>'jitter_rms_ms')::float8 AS other_jitter,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.trunk_leg) AS rtt,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.other_leg) AS other_rtt\n  FROM g\n)\nSELECT time, round((avg(aht_ms))::numeric, 2) AS \"AHT avg ms\", round((avg(act_ms))::numeric, 2) AS \"ACT avg ms\", count(aht_ms) AS calls FROM x GROUP BY time ORDER BY time",
+     "refId": "A"
+    }
+   ],
+   "title": "AHT / ACT",
+   "type": "timeseries"
+  },
+  {
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "monitoring-pg"
+   },
+   "description": "",
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "fillOpacity": 10,
+      "lineWidth": 1
+     },
+     "noValue": "not available",
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 29
+   },
+   "id": 8,
+   "options": {
+    "legend": {
+     "calcs": [
+      "mean",
+      "max"
+     ],
+     "displayMode": "table",
+     "placement": "bottom"
+    }
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "monitoring-pg"
+     },
+     "editorMode": "code",
+     "format": "time_series",
+     "rawQuery": true,
+     "rawSql": "WITH g AS (\n  SELECT date_bin(${bucket:sqlstring}::interval, start_at, timestamptz '2000-01-01') AS time,\n    (is_seizure AND out_gateway = ${gateway:sqlstring}) AS is_out,\n    (is_bid AND in_gateway = ${gateway:sqlstring}) AS is_in,\n    answered, final_sip_code AS code, pdd_ms, srd_ms, d_create_ms, answer_delay_ms, aht_ms, act_ms,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'b' ELSE media->'a' END AS m,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'a' ELSE media->'b' END AS o,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN b_leg_id ELSE a_leg_id END AS trunk_leg,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN a_leg_id ELSE b_leg_id END AS other_leg\n  FROM calls\n  WHERE $__timeFilter(start_at) AND traffic_class = ${traffic:sqlstring}\n    AND ((is_bid AND in_gateway = ${gateway:sqlstring}) OR (is_seizure AND out_gateway = ${gateway:sqlstring}))\n), x AS (\n  SELECT *, CASE WHEN m IS NOT NULL AND COALESCE((m->>'rated')::boolean, true) THEN (m->>'mos')::float8 END AS mos,\n    CASE WHEN m IS NOT NULL THEN (m->>'jitter_rms_ms')::float8 END AS jitter,\n    CASE WHEN m IS NOT NULL THEN (m->>'loss_pct')::float8 END AS loss,\n    (o->>'jitter_rms_ms')::float8 AS other_jitter,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.trunk_leg) AS rtt,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.other_leg) AS other_rtt\n  FROM g\n)\nSELECT time, count(*) AS \"attempts\", count(*) FILTER (WHERE is_out) AS \"INVITEs sent\", count(*) FILTER (WHERE is_in) AS \"INVITEs received\", count(*) FILTER (WHERE answered) AS \"answered\" FROM x GROUP BY time ORDER BY time",
+     "refId": "A"
+    }
+   ],
+   "title": "Attempts and INVITEs",
+   "type": "timeseries"
+  },
+  {
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "monitoring-pg"
+   },
+   "description": "Final SIP code of the decisive outbound INVITE, by class.",
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "fillOpacity": 10,
+      "lineWidth": 1
+     },
+     "noValue": "not available",
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 29
+   },
+   "id": 9,
+   "options": {
+    "legend": {
+     "calcs": [
+      "mean",
+      "max"
+     ],
+     "displayMode": "table",
+     "placement": "bottom"
+    }
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "monitoring-pg"
+     },
+     "editorMode": "code",
+     "format": "time_series",
+     "rawQuery": true,
+     "rawSql": "WITH g AS (\n  SELECT date_bin(${bucket:sqlstring}::interval, start_at, timestamptz '2000-01-01') AS time,\n    (is_seizure AND out_gateway = ${gateway:sqlstring}) AS is_out,\n    (is_bid AND in_gateway = ${gateway:sqlstring}) AS is_in,\n    answered, final_sip_code AS code, pdd_ms, srd_ms, d_create_ms, answer_delay_ms, aht_ms, act_ms,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'b' ELSE media->'a' END AS m,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'a' ELSE media->'b' END AS o,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN b_leg_id ELSE a_leg_id END AS trunk_leg,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN a_leg_id ELSE b_leg_id END AS other_leg\n  FROM calls\n  WHERE $__timeFilter(start_at) AND traffic_class = ${traffic:sqlstring}\n    AND ((is_bid AND in_gateway = ${gateway:sqlstring}) OR (is_seizure AND out_gateway = ${gateway:sqlstring}))\n), x AS (\n  SELECT *, CASE WHEN m IS NOT NULL AND COALESCE((m->>'rated')::boolean, true) THEN (m->>'mos')::float8 END AS mos,\n    CASE WHEN m IS NOT NULL THEN (m->>'jitter_rms_ms')::float8 END AS jitter,\n    CASE WHEN m IS NOT NULL THEN (m->>'loss_pct')::float8 END AS loss,\n    (o->>'jitter_rms_ms')::float8 AS other_jitter,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.trunk_leg) AS rtt,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.other_leg) AS other_rtt\n  FROM g\n)\nSELECT time, count(*) FILTER (WHERE is_out AND code BETWEEN 200 AND 299) AS \"2xx\", count(*) FILTER (WHERE is_out AND code BETWEEN 300 AND 399) AS \"3xx\", count(*) FILTER (WHERE is_out AND code BETWEEN 400 AND 499) AS \"4xx\", count(*) FILTER (WHERE is_out AND code BETWEEN 500 AND 599) AS \"5xx\", count(*) FILTER (WHERE is_out AND code BETWEEN 600 AND 699) AS \"6xx\", count(*) FILTER (WHERE is_out AND code IS NULL) AS \"no final\" FROM x GROUP BY time ORDER BY time",
      "refId": "A"
     }
    ],
@@ -367,9 +467,9 @@
     "h": 8,
     "w": 24,
     "x": 0,
-    "y": 29
+    "y": 37
    },
-   "id": 8,
+   "id": 10,
    "options": {
     "legend": {
      "calcs": [
@@ -389,7 +489,7 @@
      "editorMode": "code",
      "format": "time_series",
      "rawQuery": true,
-     "rawSql": "WITH g AS (\n  SELECT date_bin(${bucket:sqlstring}::interval, start_at, timestamptz '2000-01-01') AS time,\n    (is_seizure AND out_gateway = ${gateway:sqlstring}) AS is_out,\n    (is_bid AND in_gateway = ${gateway:sqlstring}) AS is_in,\n    answered, final_sip_code AS code, pdd_ms, srd_ms, d_create_ms, answer_delay_ms,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'b' ELSE media->'a' END AS m,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'a' ELSE media->'b' END AS o,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN b_leg_id ELSE a_leg_id END AS trunk_leg,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN a_leg_id ELSE b_leg_id END AS other_leg\n  FROM calls\n  WHERE $__timeFilter(start_at) AND traffic_class = ${traffic:sqlstring}\n    AND ((is_bid AND in_gateway = ${gateway:sqlstring}) OR (is_seizure AND out_gateway = ${gateway:sqlstring}))\n), x AS (\n  SELECT *, CASE WHEN m IS NOT NULL AND COALESCE((m->>'rated')::boolean, true) THEN (m->>'mos')::float8 END AS mos,\n    CASE WHEN m IS NOT NULL THEN (m->>'jitter_rms_ms')::float8 END AS jitter,\n    CASE WHEN m IS NOT NULL THEN (m->>'loss_pct')::float8 END AS loss,\n    (o->>'jitter_rms_ms')::float8 AS other_jitter,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.trunk_leg) AS rtt,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.other_leg) AS other_rtt\n  FROM g\n)\nSELECT time, round((avg(rtt))::numeric, 2) AS \"trunk side avg\", round((percentile_cont(0.95) WITHIN GROUP (ORDER BY rtt))::numeric, 2) AS \"trunk side P95\", round((avg(other_rtt))::numeric, 2) AS \"other side avg\", round((percentile_cont(0.95) WITHIN GROUP (ORDER BY other_rtt))::numeric, 2) AS \"other side P95\" FROM x GROUP BY time ORDER BY time",
+     "rawSql": "WITH g AS (\n  SELECT date_bin(${bucket:sqlstring}::interval, start_at, timestamptz '2000-01-01') AS time,\n    (is_seizure AND out_gateway = ${gateway:sqlstring}) AS is_out,\n    (is_bid AND in_gateway = ${gateway:sqlstring}) AS is_in,\n    answered, final_sip_code AS code, pdd_ms, srd_ms, d_create_ms, answer_delay_ms, aht_ms, act_ms,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'b' ELSE media->'a' END AS m,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'a' ELSE media->'b' END AS o,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN b_leg_id ELSE a_leg_id END AS trunk_leg,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN a_leg_id ELSE b_leg_id END AS other_leg\n  FROM calls\n  WHERE $__timeFilter(start_at) AND traffic_class = ${traffic:sqlstring}\n    AND ((is_bid AND in_gateway = ${gateway:sqlstring}) OR (is_seizure AND out_gateway = ${gateway:sqlstring}))\n), x AS (\n  SELECT *, CASE WHEN m IS NOT NULL AND COALESCE((m->>'rated')::boolean, true) THEN (m->>'mos')::float8 END AS mos,\n    CASE WHEN m IS NOT NULL THEN (m->>'jitter_rms_ms')::float8 END AS jitter,\n    CASE WHEN m IS NOT NULL THEN (m->>'loss_pct')::float8 END AS loss,\n    (o->>'jitter_rms_ms')::float8 AS other_jitter,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.trunk_leg) AS rtt,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.other_leg) AS other_rtt\n  FROM g\n)\nSELECT time, round((avg(rtt))::numeric, 2) AS \"trunk side avg\", round((percentile_cont(0.95) WITHIN GROUP (ORDER BY rtt))::numeric, 2) AS \"trunk side P95\", round((avg(other_rtt))::numeric, 2) AS \"other side avg\", round((percentile_cont(0.95) WITHIN GROUP (ORDER BY other_rtt))::numeric, 2) AS \"other side P95\" FROM x GROUP BY time ORDER BY time",
      "refId": "A"
     }
    ],
@@ -415,9 +515,9 @@
     "h": 12,
     "w": 24,
     "x": 0,
-    "y": 37
+    "y": 45
    },
-   "id": 9,
+   "id": 11,
    "options": {
     "cellHeight": "sm",
     "showHeader": true
@@ -431,7 +531,7 @@
      "editorMode": "code",
      "format": "table",
      "rawQuery": true,
-     "rawSql": "WITH g AS (\n  SELECT date_bin(${bucket:sqlstring}::interval, start_at, timestamptz '2000-01-01') AS time,\n    (is_seizure AND out_gateway = ${gateway:sqlstring}) AS is_out,\n    (is_bid AND in_gateway = ${gateway:sqlstring}) AS is_in,\n    answered, final_sip_code AS code, pdd_ms, srd_ms, d_create_ms, answer_delay_ms,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'b' ELSE media->'a' END AS m,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'a' ELSE media->'b' END AS o,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN b_leg_id ELSE a_leg_id END AS trunk_leg,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN a_leg_id ELSE b_leg_id END AS other_leg\n  FROM calls\n  WHERE $__timeFilter(start_at) AND traffic_class = ${traffic:sqlstring}\n    AND ((is_bid AND in_gateway = ${gateway:sqlstring}) OR (is_seizure AND out_gateway = ${gateway:sqlstring}))\n), x AS (\n  SELECT *, CASE WHEN m IS NOT NULL AND COALESCE((m->>'rated')::boolean, true) THEN (m->>'mos')::float8 END AS mos,\n    CASE WHEN m IS NOT NULL THEN (m->>'jitter_rms_ms')::float8 END AS jitter,\n    CASE WHEN m IS NOT NULL THEN (m->>'loss_pct')::float8 END AS loss,\n    (o->>'jitter_rms_ms')::float8 AS other_jitter,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.trunk_leg) AS rtt,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.other_leg) AS other_rtt\n  FROM g\n)\nSELECT time AT TIME ZONE 'UTC' AS \"time_utc\", count(*) AS attempts, count(*) FILTER (WHERE is_out) AS invites_sent, count(*) FILTER (WHERE is_in) AS invites_received, count(*) FILTER (WHERE answered) AS answered, count(*) FILTER (WHERE is_out AND code BETWEEN 200 AND 299) AS \"responses_2xx\", count(*) FILTER (WHERE is_out AND code BETWEEN 300 AND 399) AS \"responses_3xx\", count(*) FILTER (WHERE is_out AND code BETWEEN 400 AND 499) AS \"responses_4xx\", count(*) FILTER (WHERE is_out AND code BETWEEN 500 AND 599) AS \"responses_5xx\", count(*) FILTER (WHERE is_out AND code BETWEEN 600 AND 699) AS \"responses_6xx\", count(*) FILTER (WHERE is_out AND code IS NULL) AS responses_none, round((avg(mos))::numeric, 2) AS mos_avg, round((percentile_cont(0.05) WITHIN GROUP (ORDER BY mos))::numeric, 2) AS mos_p05, round((min(mos))::numeric, 2) AS mos_min, round((avg(jitter))::numeric, 2) AS jitter_avg_ms, round((percentile_cont(0.95) WITHIN GROUP (ORDER BY jitter))::numeric, 2) AS jitter_p95_ms, round((max(jitter))::numeric, 2) AS jitter_max_ms, round((avg(loss))::numeric, 2) AS loss_avg_pct, round((max(loss))::numeric, 2) AS loss_max_pct, round((avg(pdd_ms) FILTER (WHERE is_out))::numeric, 2) AS pdd_avg_ms, round((percentile_cont(0.95) WITHIN GROUP (ORDER BY pdd_ms) FILTER (WHERE is_out))::numeric, 2) AS pdd_p95_ms, round((avg(srd_ms) FILTER (WHERE is_out))::numeric, 2) AS srd_avg_ms, round((percentile_cont(0.95) WITHIN GROUP (ORDER BY srd_ms) FILTER (WHERE is_out))::numeric, 2) AS srd_p95_ms, round((avg(d_create_ms) FILTER (WHERE is_out))::numeric, 2) AS d_create_avg_ms, round((avg(answer_delay_ms) FILTER (WHERE is_out AND answered))::numeric, 2) AS answer_delay_avg_ms, round((avg(other_jitter))::numeric, 2) AS other_side_jitter_avg_ms, round((percentile_cont(0.95) WITHIN GROUP (ORDER BY other_jitter))::numeric, 2) AS other_side_jitter_p95_ms, round((avg(rtt))::numeric, 2) AS trunk_side_rtt_avg_ms, round((percentile_cont(0.95) WITHIN GROUP (ORDER BY rtt))::numeric, 2) AS trunk_side_rtt_p95_ms, round((avg(other_rtt))::numeric, 2) AS other_side_rtt_avg_ms, round((percentile_cont(0.95) WITHIN GROUP (ORDER BY other_rtt))::numeric, 2) AS other_side_rtt_p95_ms, count(rtt) AS calls_with_trunk_rtt, count(mos) AS calls_with_media FROM x GROUP BY time ORDER BY time",
+     "rawSql": "WITH g AS (\n  SELECT date_bin(${bucket:sqlstring}::interval, start_at, timestamptz '2000-01-01') AS time,\n    (is_seizure AND out_gateway = ${gateway:sqlstring}) AS is_out,\n    (is_bid AND in_gateway = ${gateway:sqlstring}) AS is_in,\n    answered, final_sip_code AS code, pdd_ms, srd_ms, d_create_ms, answer_delay_ms, aht_ms, act_ms,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'b' ELSE media->'a' END AS m,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'a' ELSE media->'b' END AS o,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN b_leg_id ELSE a_leg_id END AS trunk_leg,\n    CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN a_leg_id ELSE b_leg_id END AS other_leg\n  FROM calls\n  WHERE $__timeFilter(start_at) AND traffic_class = ${traffic:sqlstring}\n    AND ((is_bid AND in_gateway = ${gateway:sqlstring}) OR (is_seizure AND out_gateway = ${gateway:sqlstring}))\n), x AS (\n  SELECT *, CASE WHEN m IS NOT NULL AND COALESCE((m->>'rated')::boolean, true) THEN (m->>'mos')::float8 END AS mos,\n    CASE WHEN m IS NOT NULL THEN (m->>'jitter_rms_ms')::float8 END AS jitter,\n    CASE WHEN m IS NOT NULL THEN (m->>'loss_pct')::float8 END AS loss,\n    (o->>'jitter_rms_ms')::float8 AS other_jitter,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.trunk_leg) AS rtt,\n    (SELECT sum(r.sum_ms) / NULLIF(sum(r.samples), 0) FROM legs l JOIN rtcp_rtt r ON r.sip_call_id = l.sip_call_id WHERE l.leg_id = g.other_leg) AS other_rtt\n  FROM g\n)\nSELECT time AT TIME ZONE 'UTC' AS \"time_utc\", count(*) AS attempts, count(*) FILTER (WHERE is_out) AS invites_sent, count(*) FILTER (WHERE is_in) AS invites_received, count(*) FILTER (WHERE answered) AS answered, count(*) FILTER (WHERE is_out AND code BETWEEN 200 AND 299) AS \"responses_2xx\", count(*) FILTER (WHERE is_out AND code BETWEEN 300 AND 399) AS \"responses_3xx\", count(*) FILTER (WHERE is_out AND code BETWEEN 400 AND 499) AS \"responses_4xx\", count(*) FILTER (WHERE is_out AND code BETWEEN 500 AND 599) AS \"responses_5xx\", count(*) FILTER (WHERE is_out AND code BETWEEN 600 AND 699) AS \"responses_6xx\", count(*) FILTER (WHERE is_out AND code IS NULL) AS responses_none, round((avg(mos))::numeric, 2) AS mos_avg, round((percentile_cont(0.05) WITHIN GROUP (ORDER BY mos))::numeric, 2) AS mos_p05, round((min(mos))::numeric, 2) AS mos_min, round((avg(jitter))::numeric, 2) AS jitter_avg_ms, round((percentile_cont(0.95) WITHIN GROUP (ORDER BY jitter))::numeric, 2) AS jitter_p95_ms, round((max(jitter))::numeric, 2) AS jitter_max_ms, round((avg(loss))::numeric, 2) AS loss_avg_pct, round((max(loss))::numeric, 2) AS loss_max_pct, round((avg(pdd_ms) FILTER (WHERE is_out))::numeric, 2) AS pdd_avg_ms, round((percentile_cont(0.95) WITHIN GROUP (ORDER BY pdd_ms) FILTER (WHERE is_out))::numeric, 2) AS pdd_p95_ms, round((avg(srd_ms) FILTER (WHERE is_out))::numeric, 2) AS srd_avg_ms, round((percentile_cont(0.95) WITHIN GROUP (ORDER BY srd_ms) FILTER (WHERE is_out))::numeric, 2) AS srd_p95_ms, round((avg(d_create_ms) FILTER (WHERE is_out))::numeric, 2) AS d_create_avg_ms, round((avg(answer_delay_ms) FILTER (WHERE is_out AND answered))::numeric, 2) AS answer_delay_avg_ms, round(100.0 * count(*) FILTER (WHERE is_out AND code IN (200,403,404,408,410,480,484,485,486,600,603,604)) / nullif(count(*) FILTER (WHERE is_out), 0), 1) AS ner_pct, round(100.0 * count(*) FILTER (WHERE is_out AND answered) / nullif(count(*) FILTER (WHERE is_out), 0), 1) AS asr_pct, round((avg(aht_ms))::numeric, 2) AS aht_avg_ms, round((avg(act_ms))::numeric, 2) AS act_avg_ms, round((avg(other_jitter))::numeric, 2) AS other_side_jitter_avg_ms, round((percentile_cont(0.95) WITHIN GROUP (ORDER BY other_jitter))::numeric, 2) AS other_side_jitter_p95_ms, round((avg(rtt))::numeric, 2) AS trunk_side_rtt_avg_ms, round((percentile_cont(0.95) WITHIN GROUP (ORDER BY rtt))::numeric, 2) AS trunk_side_rtt_p95_ms, round((avg(other_rtt))::numeric, 2) AS other_side_rtt_avg_ms, round((percentile_cont(0.95) WITHIN GROUP (ORDER BY other_rtt))::numeric, 2) AS other_side_rtt_p95_ms, count(rtt) AS calls_with_trunk_rtt, count(mos) AS calls_with_media FROM x GROUP BY time ORDER BY time",
      "refId": "A"
     }
    ],

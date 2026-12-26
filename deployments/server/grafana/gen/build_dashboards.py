@@ -327,7 +327,7 @@ GWR_BASE = """WITH g AS (
   SELECT date_bin(${bucket:sqlstring}::interval, start_at, timestamptz '2000-01-01') AS time,
     (is_seizure AND out_gateway = ${gateway:sqlstring}) AS is_out,
     (is_bid AND in_gateway = ${gateway:sqlstring}) AS is_in,
-    answered, final_sip_code AS code, pdd_ms, srd_ms, d_create_ms, answer_delay_ms,
+    answered, final_sip_code AS code, pdd_ms, srd_ms, d_create_ms, answer_delay_ms, aht_ms, act_ms,
     CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'b' ELSE media->'a' END AS m,
     CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN media->'a' ELSE media->'b' END AS o,
     CASE WHEN is_seizure AND out_gateway = ${gateway:sqlstring} THEN b_leg_id ELSE a_leg_id END AS trunk_leg,
@@ -349,6 +349,7 @@ def gwr(select_cols, order=True):
     return GWR_BASE + "SELECT time, " + select_cols + " FROM x GROUP BY time" + (" ORDER BY time" if order else "")
 R2 = lambda e: f"round(({e})::numeric, 2)"
 Q = lambda p, c: f"percentile_cont({p}) WITHIN GROUP (ORDER BY {c})"
+NER_SET = '(200,403,404,408,410,480,484,485,486,600,603,604)'
 SQL_MOS = gwr(f'{R2("avg(mos)")} AS "MOS avg", {R2(Q(0.05, "mos"))} AS "MOS P05", {R2("min(mos)")} AS "MOS min"')
 SQL_JIT = gwr(f'{R2("avg(jitter)")} AS "trunk side avg", {R2(Q(0.95, "jitter"))} AS "trunk side P95", '
               f'{R2("avg(other_jitter)")} AS "other side avg", {R2(Q(0.95, "other_jitter"))} AS "other side P95"')
@@ -358,6 +359,10 @@ SQL_LOSS = gwr(f'{R2("avg(loss)")} AS "loss avg", {R2("max(loss)")} AS "loss max
 SQL_DELAY = gwr(f'{R2("avg(pdd_ms) FILTER (WHERE is_out)")} AS "PDD avg", {R2(Q(0.95, "pdd_ms") + " FILTER (WHERE is_out)")} AS "PDD P95", '
                 f'{R2("avg(srd_ms) FILTER (WHERE is_out)")} AS "SRD avg", {R2(Q(0.95, "srd_ms") + " FILTER (WHERE is_out)")} AS "SRD P95", '
                 f'{R2("avg(d_create_ms) FILTER (WHERE is_out)")} AS "D_create avg"')
+SQL_NER = gwr(f'round(100.0 * count(*) FILTER (WHERE is_out AND code IN {NER_SET}) / nullif(count(*) FILTER (WHERE is_out), 0), 1) AS "NER %", '
+              'round(100.0 * count(*) FILTER (WHERE is_out AND answered) / nullif(count(*) FILTER (WHERE is_out), 0), 1) AS "ASR %", '
+              f'count(*) FILTER (WHERE is_out AND code IN {NER_SET}) AS "NER calls", count(*) FILTER (WHERE is_out) AS "out INVITEs"')
+SQL_AHT = gwr(f'{R2("avg(aht_ms)")} AS "AHT avg ms", {R2("avg(act_ms)")} AS "ACT avg ms", count(aht_ms) AS calls')
 SQL_COUNTS = gwr('count(*) AS "attempts", count(*) FILTER (WHERE is_out) AS "INVITEs sent", count(*) FILTER (WHERE is_in) AS "INVITEs received", count(*) FILTER (WHERE answered) AS "answered"')
 SQL_CLASSES = gwr(", ".join(f'count(*) FILTER (WHERE is_out AND code BETWEEN {n}00 AND {n}99) AS "{n}xx"' for n in (2, 3, 4, 5, 6)) +
                   ', count(*) FILTER (WHERE is_out AND code IS NULL) AS "no final"')
@@ -372,6 +377,9 @@ GWR_COLS = (
     f'{R2("avg(pdd_ms) FILTER (WHERE is_out)")} AS pdd_avg_ms, {R2(Q(0.95, "pdd_ms") + " FILTER (WHERE is_out)")} AS pdd_p95_ms, '
     f'{R2("avg(srd_ms) FILTER (WHERE is_out)")} AS srd_avg_ms, {R2(Q(0.95, "srd_ms") + " FILTER (WHERE is_out)")} AS srd_p95_ms, '
     f'{R2("avg(d_create_ms) FILTER (WHERE is_out)")} AS d_create_avg_ms, {R2("avg(answer_delay_ms) FILTER (WHERE is_out AND answered)")} AS answer_delay_avg_ms, '
+    f'round(100.0 * count(*) FILTER (WHERE is_out AND code IN {NER_SET}) / nullif(count(*) FILTER (WHERE is_out), 0), 1) AS ner_pct, '
+    'round(100.0 * count(*) FILTER (WHERE is_out AND answered) / nullif(count(*) FILTER (WHERE is_out), 0), 1) AS asr_pct, '
+    f'{R2("avg(aht_ms)")} AS aht_avg_ms, {R2("avg(act_ms)")} AS act_avg_ms, '
     f'{R2("avg(other_jitter)")} AS other_side_jitter_avg_ms, {R2(Q(0.95, "other_jitter"))} AS other_side_jitter_p95_ms, '
     f'{R2("avg(rtt)")} AS trunk_side_rtt_avg_ms, {R2(Q(0.95, "rtt"))} AS trunk_side_rtt_p95_ms, '
     f'{R2("avg(other_rtt)")} AS other_side_rtt_avg_ms, {R2(Q(0.95, "other_rtt"))} AS other_side_rtt_p95_ms, '
@@ -379,7 +387,7 @@ GWR_COLS = (
 SQL_EXPORT = GWR_BASE + "SELECT time AT TIME ZONE 'UTC' AS \"time_utc\", " + GWR_COLS + " FROM x GROUP BY time ORDER BY time"
 GW_NOTE = ("**Attempts** = INVITEs received from the trunk (bids) plus INVITEs sent on it (seizures). "
            "**INVITEs sent** are the PBX's outbound INVITEs on the trunk; **2xx-6xx** are their final SIP responses (a call with no final response is *no final*). "
-           "**MOS and loss** describe the audio received *from the trunk*; jitter and round-trip time are split into *trunk side* and *other side* (E-model per call, bypassed calls and codecs without parameters are left out). "
+           "**NER** is outbound INVITEs the network effectively delivered (answered, busy, no answer, refusal), **ASR** is the answered share. **AHT** is outgoing INVITE to hangup, **ACT** answer to hangup. **MOS and loss** describe the audio received *from the trunk*; jitter and round-trip time are split into *trunk side* and *other side* (E-model per call, bypassed calls and codecs without parameters are left out). "
            "**Delay** is SIP signalling delay (PDD, SRD, D_create), in ms. One-way media delay is not measured. "
            "The gateway list shows trunks with calls in the last 90 days, whatever the time range; a range with no calls for the chosen trunk shows no data. A bucket with no calls has no row, and a metric with no data stays empty, never 0. "
            "**Export:** panel *Export (all data)* menu > Inspect > Data > tick *Download for Excel* > Download CSV (one file, opens in Excel).")
@@ -398,10 +406,12 @@ p = [text("What the numbers mean", GW_NOTE, 0, 0, h=5),
      ts_sql("Jitter by side (RMS)", SQL_JIT, 12, 5, unit="ms", desc="Audio arriving at FreeSWITCH from each side. Trunk side = the selected gateway; other side = the other leg (usually the phone). Root of FreeSWITCH's interarrival variance, not RFC 3550 jitter."),
      ts_sql("Packet loss", SQL_LOSS, 0, 13, unit="percent"),
      ts_sql("SIP delay (PDD, SRD, D_create)", SQL_DELAY, 12, 13, unit="ms", desc="Outbound INVITEs only. PDD = post-dial delay, SRD = session request delay, D_create = INVITE creation delay."),
-     ts_sql("Attempts and INVITEs", SQL_COUNTS, 0, 21),
-     ts_sql("Final responses to INVITEs sent (2xx-6xx)", SQL_CLASSES, 12, 21, desc="Final SIP code of the decisive outbound INVITE, by class."),
-     ts_sql("Media round-trip time by side (RTCP)", SQL_RTT, 0, 29, w=24, unit="ms", desc="FreeSWITCH to the far end and back, per leg, from RTCP. Needs the far end to echo FreeSWITCH's sender reports; empty when it does not. Half of it only estimates one-way delay."),
-     table_sql("Export (all data)", SQL_EXPORT, 0, 37, h=12, desc="One row per time bucket with every figure above. Menu > Inspect > Data > Download for Excel > Download CSV.")]
+     ts_sql("NER / ASR (outbound INVITEs)", SQL_NER, 0, 21, unit="percent", desc="NER: outbound INVITEs the network effectively delivered (final 200, 480, 484, 485, 486, 600, 603, 604, 403, 404, 410, 408). ASR: answered share. Empty when no outbound INVITE in the bucket."),
+     ts_sql("AHT / ACT", SQL_AHT, 12, 21, unit="ms", desc="AHT: outgoing INVITE to hangup, all calls with a B-leg. ACT: answer to hangup, answered calls."),
+     ts_sql("Attempts and INVITEs", SQL_COUNTS, 0, 29),
+     ts_sql("Final responses to INVITEs sent (2xx-6xx)", SQL_CLASSES, 12, 29, desc="Final SIP code of the decisive outbound INVITE, by class."),
+     ts_sql("Media round-trip time by side (RTCP)", SQL_RTT, 0, 37, w=24, unit="ms", desc="FreeSWITCH to the far end and back, per leg, from RTCP. Needs the far end to echo FreeSWITCH's sender reports; empty when it does not. Half of it only estimates one-way delay."),
+     table_sql("Export (all data)", SQL_EXPORT, 0, 45, h=12, desc="One row per time bucket with every figure above. Menu > Inspect > Data > Download for Excel > Download CSV.")]
 boards["gateway_report"] = dashboard("pbx-gateway-report", "PBX Gateway report", p, GW_VARS, ["gateways", "calls"])
 boards["gateway_report"]["time"] = {"from": "now-7d", "to": "now"}  # reports look back; the 6h default is usually empty on a quiet PBX
 
